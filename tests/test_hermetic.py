@@ -60,7 +60,7 @@ def test_importing_every_module_is_hermetic(tmp_path: Path) -> None:
     dbs_before = _db_files()
     cache_before = (ROOT / ".cache").exists()
 
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603  # fixed interpreter and script
         [sys.executable, "-c", SCRIPT],
         cwd=tmp_path,
         env=_clean_env(tmp_path),

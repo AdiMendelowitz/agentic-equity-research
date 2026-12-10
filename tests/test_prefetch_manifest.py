@@ -193,7 +193,7 @@ def test_contract_template_matches_real_key(
             spec.fetch_fn(**call_args)
         else:
             spec.fetch_fn()
-    except Exception:
+    except Exception:  # noqa: S110  # see comment below
         pass  # fetcher may raise (missing credentials, empty data); key may still be written
 
     written = real_key_cache.written_keys()

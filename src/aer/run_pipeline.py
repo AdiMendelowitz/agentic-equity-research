@@ -88,7 +88,7 @@ def _git_sha() -> str:
     """Best-effort short git SHA of HEAD; ``'unknown'`` if git is unavailable."""
     try:
         r = subprocess.run(
-            ["git", "rev-parse", "HEAD"],
+            ["git", "rev-parse", "HEAD"],  # noqa: S607  # git on PATH, fixed arguments
             capture_output=True,
             text=True,
             check=False,

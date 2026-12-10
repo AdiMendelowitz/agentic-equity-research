@@ -56,7 +56,7 @@ def test_technical_agent_reads_the_raw_path():
             tech.run("ACME")
         except AssertionError:
             raise
-        except Exception:
+        except Exception:  # noqa: S110  # see comment below
             pass  # downstream formatting is irrelevant here; only the price path is asserted
     # the LLM boundary is patched, so no provider (OpenRouter, NIM, Ollama, Anthropic) is called
     assert llm.call_count <= 1

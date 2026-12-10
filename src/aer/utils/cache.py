@@ -291,7 +291,7 @@ def get_professor_scores(tickers: list[str]) -> dict[str, dict | None]:
         try:
             placeholders = ",".join("?" * len(upper))
             rows = conn.execute(
-                f"SELECT ticker, professor_score, professor_flags "
+                f"SELECT ticker, professor_score, professor_flags "  # noqa: S608  # placeholders are '?' only; tickers are bound
                 f"FROM recommendations "
                 f"WHERE ticker IN ({placeholders}) AND professor_score IS NOT NULL "
                 f"AND id IN ("

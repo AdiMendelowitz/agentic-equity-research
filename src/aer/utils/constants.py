@@ -34,7 +34,7 @@ SYNTHESIS_MODEL: Final[str] = "claude-sonnet-4-6"
 def _get_agent_version() -> str:
     try:
         sha = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"],
+            ["git", "rev-parse", "--short", "HEAD"],  # noqa: S607  # git on PATH, fixed arguments
             text=True,
             cwd=Path(__file__).resolve().parent,
             timeout=GIT_TIMEOUT_SECONDS,

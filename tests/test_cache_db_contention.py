@@ -37,7 +37,7 @@ def test_concurrent_threads_and_process_do_not_lock(tmp_path):
     from aer.data.cache import Cache
 
     Cache(db_path=db)  # schema once
-    child = subprocess.Popen(
+    child = subprocess.Popen(  # noqa: S603  # fixed interpreter and script
         [
             sys.executable,
             "-c",

@@ -226,7 +226,7 @@ def adapt_all(
         try:
             view = adapter_fn(agent_output)
             updated = view.model_copy(update={"regime_label": regime_label})
-            assert (
+            assert (  # noqa: S101  # internal invariant
                 updated.regime_label == regime_label
             ), "regime_label injection into ProfessorAgentView failed — field may have been renamed"
             views.append(updated)

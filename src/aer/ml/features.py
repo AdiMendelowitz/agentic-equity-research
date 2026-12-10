@@ -123,11 +123,11 @@ def build_feature_matrix(ticker: str, period: str = "3y", prices: pd.DataFrame |
     # Retain only feature columns + label; drop rows where ANY feature is NaN
     result = df[available_features + ["label"]].dropna(subset=available_features)
 
-    assert df.index.is_monotonic_increasing, f"{ticker}: price DataFrame index is not monotonic"
+    assert df.index.is_monotonic_increasing, f"{ticker}: price DataFrame index is not monotonic"  # noqa: S101
 
     # Sanity: no OHLCV columns in output
     forbidden = {"Open", "High", "Low", "Close", "Volume", "Stock Splits"}
-    assert not forbidden.intersection(result.columns)
+    assert not forbidden.intersection(result.columns)  # noqa: S101  # internal invariant
 
     train_rows = len(result.dropna(subset=["label"]))
     logger.info(

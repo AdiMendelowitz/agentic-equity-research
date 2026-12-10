@@ -2,6 +2,23 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.3.0 (10 December 2026)
+
+Added
+- A dependency audit job in CI: pip-audit 2.10.1 checks every locked package, all extras included, against published advisories on every push, and any advisory fails the job. A test fails once an ignore line has passed its expiry date and warns 14 days before.
+- Ruff's security rules (S) on the source, tools and report code; each remaining exception is marked on its own line.
+- A test that the package version in `pyproject.toml` agrees with `uv.lock`.
+
+Changed
+- CI installs with `uv sync --locked`, so a lock file that does not match `pyproject.toml` fails the run instead of being resolved afresh.
+- `docs/diagrams/lessons-map.svg` no longer carries an embedded content-credentials manifest.
+- Version 0.3.0 in `pyproject.toml`, `CITATION.cff` and `uv.lock`.
+
+Known limitation
+- On a store that already holds more than one row for a ticker-day, creating the unique index raises `sqlite3.IntegrityError` rather than `DuplicateTickerDayError` (issue #26); `remove_duplicate_ticker_days()` clears the store as before.
+
+Previous public commit: a460b4f (27 November 2026).
+
 ## 0.2.0 (27 November 2026)
 
 Fixed

@@ -29,7 +29,7 @@ jobs:
         env: { UV_PYTHON: "3.14" }
         run: |
           uv python install 3.14
-          uv sync --python 3.14 --extra dev
+          uv sync --locked --python 3.14 --extra dev
           uv run pip-licenses --fail-on="GNU General Public License v3 (GPLv3);GNU General Public License v2 (GPLv2);GNU Affero General Public License v3 (AGPLv3);GPLv3;GPLv2;AGPLv3" --summary
   tests:
     runs-on: ubuntu-24.04
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
       - run: uv python install ${{ matrix.python }}
-      - run: uv sync --python ${{ matrix.python }} --extra dev
+      - run: uv sync --locked --python ${{ matrix.python }} --extra dev
       - run: uv run ruff check src tests tools docs/report
       - run: uv run black --check --line-length 120 src tests tools docs/report
       - name: mypy (blocking above the recorded ceiling of known errors)
@@ -52,3 +52,11 @@ jobs:
       - run: uv run pytest -m "not live" -q
       - name: offline demo smoke (blocking)
         run: env -u ANTHROPIC_API_KEY -u OPENROUTER_API_KEY -u GROQ_API_KEY -u NVIDIA_NIM_API_KEY uv run aer-demo --tickers 2 --days 300
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      - run: uv export --locked --no-emit-project --all-extras --format requirements-txt --output-file audit-requirements.txt
+      - run: uvx pip-audit==2.10.1 --disable-pip --no-deps -r audit-requirements.txt

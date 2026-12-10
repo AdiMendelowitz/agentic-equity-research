@@ -248,7 +248,7 @@ def get_opinions(
             FROM opinions
             WHERE {where_clause}
             ORDER BY opinion_date DESC
-        """
+        """  # noqa: S608  # where_clause joins fixed literals; values are bound
 
         rows = conn.execute(query, params).fetchall()
         results = []

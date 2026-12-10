@@ -79,7 +79,7 @@ def get_options_flow(ticker: str, num_expirations: int = 3) -> dict[str, Any]:
         current_price: float | None = None
         try:
             current_price = tk.fast_info.last_price
-        except Exception:
+        except Exception:  # noqa: S110  # price is optional and None is handled
             pass
 
         total_call_vol = total_put_vol = total_call_oi = total_put_oi = 0

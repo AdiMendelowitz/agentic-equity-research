@@ -163,7 +163,7 @@ def load_records(
             {join_clause}
             WHERE {' AND '.join(where_clauses)}
             ORDER BY r.ts_rec ASC
-        """
+        """  # noqa: S608  # clauses are fixed literals; values are bound
         rows = conn.execute(sql, params).fetchall()
         results: list[dict[str, Any]] = []
         for row in rows:
