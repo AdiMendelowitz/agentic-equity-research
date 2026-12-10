@@ -22,7 +22,7 @@ jobs:
         run: |
           bad=$(git log --format='%ae' | grep -v 'users.noreply.github.com' || true)
           test -z "$bad" || { echo "non-noreply author email found"; exit 1; }
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - name: redaction scan
         run: python3 tools/redact_check.py
       - name: licence audit of the locked environment (no GPL or AGPL)
@@ -41,7 +41,7 @@ jobs:
       UV_PYTHON: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - run: uv python install ${{ matrix.python }}
       - run: uv sync --locked --python ${{ matrix.python }} --extra dev
       - run: uv run ruff check src tests tools docs/report
@@ -57,6 +57,6 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - run: uv export --locked --no-emit-project --all-extras --format requirements-txt --output-file audit-requirements.txt
       - run: uvx pip-audit==2.10.1 --disable-pip --no-deps -r audit-requirements.txt
