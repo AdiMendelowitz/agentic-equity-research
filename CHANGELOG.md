@@ -2,6 +2,21 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.3.1 (10 December 2026)
+
+Added
+- A life-cycle section on the report page, after the summary: six stages (data, features, model and gate, evaluation, backtest, release), each a static details element holding the stage's result, its interval where the data hold one, its figure and its pinning test, built only from `docs/report/traceability.json` and `docs/data`. Tests check every number the section prints against its source, and the backtest stage states no return and no Sharpe mean. The page carries no script.
+- `docs/report/traceability.json`: one row per figure under `docs/img`, naming its data files, producing function, regeneration command, pinning test and report section, with tests that every named item exists, that no value names a private path, and that the file matches a pinned sha256.
+- Tests that pin both Wilson interval functions to `scipy.stats.binomtest` at four points.
+- `aer.evaluation.inference`: a studentised sign-flip randomisation test over date blocks, a date-block permutation test, a wild cluster bootstrap with Webb weights below 12 clusters, a design-effect estimator, and the Matthews and Pesaran-Timmermann statistics.
+- `aer.evaluation.power_sim`: a seeded simulation of size, power and interval coverage across design effects 1 to 30. In it, permuting predictions against outcomes by date block rejects far too often once correctness clusters by date, so the sign-flip test is the intended primary test. This code is under review before the evaluation contract is fixed and produces no published result yet.
+
+Changed
+- The data card names `docs/report/traceability.json`.
+- Version 0.3.1 in `pyproject.toml`, `CITATION.cff` and `uv.lock`.
+
+Previous public commit: b18c03b (10 December 2026).
+
 ## 0.3.0 (10 December 2026)
 
 Added

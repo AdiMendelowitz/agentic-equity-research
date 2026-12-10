@@ -41,6 +41,8 @@ The control files are synthetic. They are written by scripts in `docs/report`:
 
 Each control injects a known signal into synthetic prices, with 1,500 sessions per seed. Seed counts and arithmetic for detectable effects are in `src/aer/evaluation/power.py` and `docs/report/power_v3.py`.
 
+`docs/report/traceability.json` lists, for each figure under `docs/img`, its data files, producing function, regeneration command, pinning test and report section.
+
 ## Synthetic and real
 
 The control data are synthetic. The evaluation aggregates were scored on real recorded output. The offline demo (`uv run aer-demo`) uses synthetic prices and no real company.

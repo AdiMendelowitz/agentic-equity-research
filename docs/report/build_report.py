@@ -11,6 +11,7 @@ import argparse
 import csv
 import hashlib
 import html
+import json
 import math
 import os
 import platform
@@ -32,6 +33,7 @@ from aer.demo.prereg_v3 import SIGNALS as PREREG_SIGNALS  # noqa: E402
 
 DATA_DIR = ROOT / "docs" / "data"
 IMG_DIR = ROOT / "docs" / "img"
+TRACEABILITY_FILE = ROOT / "docs" / "report" / "traceability.json"
 SPEC_FILE = ROOT / "src" / "aer" / "evaluation" / "spec.py"
 DEFAULT_OUT = ROOT / "site"
 CONFIDENCE = 0.95
@@ -66,6 +68,10 @@ table{border-collapse:collapse;margin:1rem 0}th,td{padding:.35rem .75rem;border-
 text-align:left}td.n{text-align:right;font-variant-numeric:tabular-nums}
 figure{margin:1.5rem 0}figure img{max-width:100%;height:auto}figcaption,.source{font-size:.9rem;color:#4B5563}
 footer{margin-top:3rem;font-size:.85rem;color:#4B5563}code{font-size:.85rem}
+details{border-top:1px solid #C9CED6;padding:.5rem 0}summary{cursor:pointer;font-weight:bold}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+nav ol{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;padding:0}
+nav a{display:block;border:1px solid #2F5F8F;padding:.25rem .6rem;text-decoration:none}
 a{color:#2F5F8F}a:focus,a:hover{outline:2px solid #2F5F8F;outline-offset:2px}
 """
 
@@ -242,6 +248,23 @@ CORRECTION_ROWS: tuple[tuple[str, int, int, int, int], ...] = (
 )
 
 
+CORRECTION_17_NOV = (
+    "<p><strong>Correction, 17 November 2026.</strong> The aggregates first published on 9 November counted "
+    "same-day reruns of the pipeline as separate calls. Of the 2,609 rows first published, 288 were second or "
+    "later runs of a ticker-day already in the store. The 78 of them that were resolved calls had been "
+    "scored against the same five-day outcome as the first run, so they were not independent observations. "
+    "Every figure on recorded output on this page now counts one decision per ticker-day and keeps the first "
+    "run of each day. "
+    "Under each counting rule in the table below, recorded accuracy stays close to 0.50.</p>"
+)
+CORRECTION_22_NOV = (
+    "<p>Correction of 22 November 2026 (package version 0.1.5): one fold of one cell (signal 0.6, seed 1008) was "
+    "single-class in truth and predictions and had scored 1.0 in the cross-validation F1, which lowers that "
+    "cell's mean from 0.665139 to 0.565139. No line of the pre-registered analysis output changes; see "
+    "<code>docs/prereg/control-v3-deviations.md</code>.</p>"
+)
+
+
 def correction_note() -> str:
     body = "".join(
         f'<tr><td>{html.escape(rule)}</td><td class="n">{k:,} of {n:,} ({k / n:.3f})</td>'
@@ -249,13 +272,7 @@ def correction_note() -> str:
         for rule, k, n, mk, mn in CORRECTION_ROWS
     )
     return (
-        "<p><strong>Correction, 17 November 2026.</strong> The aggregates first published on 9 November counted "
-        "same-day reruns of the pipeline as separate calls. Of the 2,609 rows first published, 288 were second or "
-        "later runs of a ticker-day already in the store. The 78 of them that were resolved calls had been "
-        "scored against the same five-day outcome as the first run, so they were not independent observations. "
-        "Every figure on recorded output on this page now counts one decision per ticker-day and keeps the first "
-        "run of each day. "
-        "Under each counting rule in the table below, recorded accuracy stays close to 0.50.</p>"
+        f"{CORRECTION_17_NOV}"
         '<table id="correction"><caption>Scored cohort under each counting rule</caption><thead><tr>'
         '<th scope="col">Rule</th><th scope="col">Recorded calls correct</th>'
         '<th scope="col">ML predictions correct</th></tr></thead>'
@@ -488,10 +505,7 @@ def control_v3_section() -> str:
         "signals. Every verdict below is returned by the pre-registered analysis code and none is "
         "recomputed on this page. A verdict of within the margin is not evidence that the mean equals 0.50, "
         "and it is not a leakage test.</p>"
-        "<p>Correction of 22 November 2026 (package version 0.1.5): one fold of one cell (signal 0.6, seed 1008) was "
-        "single-class in truth and predictions and had scored 1.0 in the cross-validation F1, which lowers that "
-        "cell's mean from 0.665139 to 0.565139. No line of the pre-registered analysis output changes; see "
-        "<code>docs/prereg/control-v3-deviations.md</code>.</p>"
+        f"{CORRECTION_22_NOV}"
         f"<p>{at_chance} of {len(cells)} cells score exactly 0.500, which is what a prediction of a single "
         "class scores. Such cells can pull a mean towards 0.50, so the "
         "results describe the thresholded ensemble estimator with the gate not applied; the pipeline's brief "
@@ -755,6 +769,197 @@ def figures_section() -> str:
     return f'<section id="figures"><h2>Figures</h2>{items}</section>'
 
 
+STAGES: tuple[str, ...] = ("Data", "Features", "Model and gate", "Evaluation", "Backtest", "Release")
+NO_STAGE_EVALUATION = "No published evaluation for this stage."
+BACKTEST_SENTENCE = "This figure counts rows per Sharpe bin. It states no return and no performance."
+ISSUE_1_URL = "https://github.com/AdiMendelowitz/agentic-equity-research/issues/1"
+TIMELINE: tuple[tuple[str, str | None], ...] = (
+    ("Control version 2 pilot run", "10 November 2026"),
+    ("Power run that fixed the seed count of version 3", "15 November 2026"),
+    ("Specification and analysis-code hashes posted in public issue 1, before the first results commit", None),
+    ("Cross-validation correction, recorded as a deviation", "22 November 2026"),
+)
+LIFECYCLE_ALTS: dict[str, str] = {
+    "backtest_sharpe_distribution.svg": "Rows per backtest Sharpe-ratio bin, as counts only; no return or performance is shown",
+    "cv_geometry.svg": "Purged time-series cross-validation as laid out in the code: five training and validation "
+    "folds, a purge gap and a holdout block",
+    "hero_evidence.svg": "Three panels: recorded calls against two simple rules with Wilson intervals, the "
+    "pre-registered control against injected signal strength, and the routing of model calls",
+    "llm_usage.svg": "Model calls and tokens by provider and model, summed over the logged runs",
+    "run_reliability.svg": "Scheduled run outcomes by date: complete with exit code zero, complete with a non-zero "
+    "exit code, and no end line logged",
+}
+TRACE_KEYS = frozenset(
+    {"figure", "data_files", "producing_function", "regeneration_command", "pinning_test", "report_section"}
+)
+
+
+def read_traceability() -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = json.loads(TRACEABILITY_FILE.read_text(encoding="utf-8"))
+    stages = {f"Life cycle: {stage.lower()}" for stage in STAGES}
+    for row in rows:
+        if set(row) != TRACE_KEYS or row["report_section"] not in stages:
+            raise ValueError(f"traceability row not usable: {row.get('figure')}")
+    return sorted(rows, key=lambda r: str(r["figure"]))
+
+
+def figure_alt(name: str) -> str:
+    return dict(FIGURES).get(name) or LIFECYCLE_ALTS[name]
+
+
+def lifecycle_figures() -> list[str]:
+    return sorted({Path(r["figure"]).name for r in read_traceability()})
+
+
+def _figure_block(row: dict[str, Any]) -> str:
+    name = Path(row["figure"]).name
+    alt = html.escape(figure_alt(name))
+    return (
+        f'<figure><img src="img/{name}" alt="{alt}" width="680"><figcaption>{alt}.</figcaption></figure>'
+        f'<p class="source">Producer: <code>{html.escape(row["producing_function"])}</code>. Pinning test: '
+        f'<code>{html.escape(row["pinning_test"])}</code>. Regeneration: '
+        f'<code>{html.escape(row["regeneration_command"])}</code>.</p>'
+    )
+
+
+def _recorded_calls() -> tuple[int, int, Interval]:
+    b, bc, s, sc = _tally(read_csv("eval_recommendation.csv"))
+    return b + s, bc + sc, wilson_interval(bc + sc, b + s)
+
+
+def _control_v3_means() -> list[tuple[str, Interval]]:
+    rows = read_csv("detection_curve_v3.csv")
+    out: list[tuple[str, Interval]] = []
+    for signal in sorted({r["signal"] for r in rows}, key=float):
+        values = [float(r["model_balanced_accuracy"]) for r in rows if r["signal"] == signal]
+        interval = t_interval(values)
+        if interval is not None:
+            out.append((f"{float(signal):.2f}", interval))
+    return out
+
+
+def _side_by_side() -> str:
+    n, correct, interval = _recorded_calls()
+    confidence = f"{CONFIDENCE:.0%}"
+    verdict = "contains" if interval.contains(CHANCE) else "excludes"
+    control = "; ".join(
+        f"{i.mean:.3f} ({_range(i.low, i.high)}) at signal {signal}" for signal, i in _control_v3_means()
+    )
+    seeds = max((i.n for _, i in _control_v3_means()), default=0)
+    return (
+        '<div class="pair"><div>'
+        f"<strong>Recorded calls: the interval {verdict} {CHANCE:.2f}</strong>"
+        f"<p>{n:,} resolved calls, {correct:,} correct, accuracy {correct / n:.3f} ({confidence} Wilson interval "
+        f"{_range(interval.low, interval.high)}). The interval assumes independent calls.</p></div><div>"
+        "<strong>Control: model balanced accuracy at each planted signal strength</strong>"
+        f"<p>Pre-registered version 3, {seeds} seeds per signal, mean ({confidence} t interval): {control}.</p>"
+        "</div></div>"
+    )
+
+
+def _timeline() -> str:
+    items = "".join(
+        (
+            f"<li>{html.escape(label)}: {date}</li>"
+            if date
+            else f'<li>{html.escape(label)}: <a href="{ISSUE_1_URL}">public issue 1</a>, no date stated</li>'
+        )
+        for label, date in TIMELINE
+    )
+    return f'<ol class="timeline">{items}</ol>'
+
+
+def _model_gate_result() -> str:
+    rows = read_csv("eval_ml_gate.csv")
+    total, skipped = sum(int(r["n_rows"]) for r in rows), sum(int(r["n_skipped"]) for r in rows)
+    resolved, correct = sum(int(r["n_ml_resolved"]) for r in rows), sum(int(r["n_ml_correct"]) for r in rows)
+    interval = wilson_interval(correct, resolved)
+    return (
+        f"<p>The ML gate abstained on {skipped:,} of {total:,} rows. The recorded LightGBM direction resolved on "
+        f"{resolved:,} rows and was correct on {correct:,} ({correct / resolved:.3f}, {CONFIDENCE:.0%} Wilson "
+        f"interval {_range(interval.low, interval.high)}).</p>"
+        f"<p>{LIMITS[2].removeprefix('<li>').removesuffix('</li>')}</p>"
+    )
+
+
+def _evaluation_result() -> str:
+    rows = read_csv("eval_recommendation.csv")
+    by_row = {r["recommendation"]: r for r in rows}
+    accuracy = ", ".join(
+        f"{rec} {int(by_row[rec]['n_synth_correct']) / int(by_row[rec]['n_resolved']):.3f}"
+        for rec in RECOMMENDATIONS
+        if rec in by_row and int(by_row[rec]["n_resolved"]) > 0
+    )
+    rates = baselines(rows)
+    rules = ", ".join(f"{label.lower()} {rates[key]:.3f}" for key, label in BASELINE_LABELS)
+    n, correct, _ = _recorded_calls()
+    effects = design_effect_rows(correct, n)
+    contained = all(r.contains_chance for r in effects)
+    design = "every interval still contains" if contained else "not every interval contains"
+    return (
+        f"<p>Accuracy by recommendation: {accuracy}. Baselines on the same calls: {rules}.</p>"
+        f"<p>Under assumed design effects of {effects[0].effect:g} to {effects[-1].effect:g}, {design} "
+        f"{CHANCE:.2f}.</p>{CORRECTION_22_NOV}"
+    )
+
+
+def _backtest_result() -> str:
+    rows = read_csv("eval_backtest_sharpe.csv")
+    total = sum(int(r["n_rows"]) for r in rows)
+    return f"<p>The data file holds {total:,} rows in {len(rows)} bins. {BACKTEST_SENTENCE}</p>"
+
+
+def _release_result() -> str:
+    rows = read_csv("run_history.csv")
+    ok = sum(1 for r in rows if r["outcome"] == "complete" and r["exit_code"].strip() == "0")
+    with (DATA_DIR / "llm_usage.jsonl").open(encoding="utf-8") as handle:
+        runs = [json.loads(line) for line in handle if line.strip()]
+    calls = sum(int(m["calls"]) for run in runs for m in run.get("by_model", []))
+    return (
+        f"<p>{ok} of {len(rows)} scheduled runs completed with exit code 0. The usage ledger logs {calls:,} model "
+        f"calls over {len(runs)} runs.</p>"
+    )
+
+
+def _stage_result(stage: str) -> str:
+    if stage == "Data":
+        return (
+            f"<p>{NO_STAGE_EVALUATION}</p>{CORRECTION_17_NOV}"
+            '<p class="source">The table of counting rules is in <a href="#cohort">the evaluation cohort '
+            "section</a>.</p>"
+        )
+    results = {
+        "Model and gate": _model_gate_result,
+        "Evaluation": _evaluation_result,
+        "Backtest": _backtest_result,
+        "Release": _release_result,
+    }
+    return results[stage]() if stage in results else f"<p>{NO_STAGE_EVALUATION}</p>"
+
+
+def lifecycle_section() -> str:
+    rows = read_traceability()
+    details = ""
+    strip = ""
+    for index, stage in enumerate(STAGES):
+        figures = [r for r in rows if r["report_section"] == f"Life cycle: {stage.lower()}"]
+        body = _stage_result(stage) if figures or stage in {"Data", "Features"} else f"<p>{NO_STAGE_EVALUATION}</p>"
+        if figures:
+            body += "".join(_figure_block(r) for r in figures)
+        open_attr = " open" if index == 0 else ""
+        slug = stage.lower().replace(" ", "-")
+        details += f'<details id="stage-{slug}"{open_attr}><summary>{stage}</summary>{body}</details>'
+        strip += f'<li><a href="#stage-{slug}">{stage}</a></li>'
+    return (
+        '<section id="lifecycle"><h2>How each result was made</h2>'
+        "<p>Six stages, in the order the pipeline runs them. Open a stage to see its result, its figure and the "
+        "test that pins it. A stage with no published evaluation says so and prints no number.</p>"
+        f"<h3>The two results side by side</h3>{_side_by_side()}"
+        f"<h3>Pre-registration timeline</h3>{_timeline()}"
+        f'<nav id="stage-strip" aria-label="Life-cycle stages"><ol>{strip}</ol></nav>{details}</section>'
+    )
+
+
 def footer() -> str:
     commit = os.environ.get("GITHUB_SHA", "")[:12] or "local build"
     data = "".join(
@@ -782,7 +987,7 @@ def render() -> str:
         "<p>Recorded calls are published as whole-sample aggregates only, with no ticker, week or date "
         "dimension; the synthetic control is also shown per seed. "
         "No figure here is a trading result.</p>"
-        f"{cohort_section()}{baselines_section()}{detection_section(summaries)}{control_v3_section()}"
+        f"{lifecycle_section()}{cohort_section()}{baselines_section()}{detection_section(summaries)}{control_v3_section()}"
         f"{exploratory_section()}{seeds_section(summaries)}{figures_section()}{limits_section()}</main>"
         f"{footer()}"
         "</body></html>\n"
@@ -791,7 +996,7 @@ def render() -> str:
 
 def build(out: Path = DEFAULT_OUT) -> Path:
     (out / "img").mkdir(parents=True, exist_ok=True)
-    for name, _ in FIGURES:
+    for name in sorted({name for name, _ in FIGURES} | set(lifecycle_figures())):
         shutil.copyfile(IMG_DIR / name, out / "img" / name)
     index = out / "index.html"
     index.write_text(render(), encoding="utf-8", newline="\n")

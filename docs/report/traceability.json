@@ -1,0 +1,102 @@
+[
+  {
+    "figure": "docs/img/backtest_sharpe_distribution.svg",
+    "data_files": [
+      "docs/data/eval_backtest_sharpe.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_sharpe",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_sharpe_bins_are_numerically_ascending",
+    "report_section": "Life cycle: backtest"
+  },
+  {
+    "figure": "docs/img/calibration.svg",
+    "data_files": [
+      "docs/data/eval_calibration.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_calibration",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_committed_figures_match_a_fresh_build",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/cv_geometry.svg",
+    "data_files": [],
+    "producing_function": "docs/report/build_figures.py::fig_cv_geometry",
+    "regeneration_command": "uv run python docs/report/build_figures.py",
+    "pinning_test": "tests/test_readme_figures.py::test_cv_geometry_is_the_code_layout",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/detection_curve.svg",
+    "data_files": [
+      "docs/data/detection_curve.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_detection",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data: uv run python docs/report/run_control.py, which no longer reproduces the committed bytes (README, control v2)",
+    "pinning_test": "tests/test_report_figures.py::test_detection_figure_draws_no_raw_accuracy_on_the_balanced_accuracy_axis",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/detection_curve_v3.svg",
+    "data_files": [
+      "docs/data/detection_curve_v3.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_detection_v3",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data: uv run python docs/report/run_control_v3.py",
+    "pinning_test": "tests/test_readme_figures.py::test_v3_figure_agrees_with_the_readme_table",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/hero_evidence.svg",
+    "data_files": [
+      "docs/data/eval_recommendation.csv",
+      "docs/data/detection_curve_v3.csv",
+      "docs/data/llm_usage.jsonl"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_hero",
+    "regeneration_command": "uv run python docs/report/build_figures.py; two of its three data files are extracts of the private pipeline and are not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_readme_figures.py::test_readme_quotes_the_counts_the_hero_figure_draws",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/llm_usage.svg",
+    "data_files": [
+      "docs/data/llm_usage.jsonl"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_llm",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is copied from the private pipeline's usage ledger and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_committed_figures_match_a_fresh_build",
+    "report_section": "Life cycle: release"
+  },
+  {
+    "figure": "docs/img/ml_gate.svg",
+    "data_files": [
+      "docs/data/eval_ml_gate.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_ml_gate",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_ml_gate_title_separates_predictions_from_resolved_predictions",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/recommendation_hit_rate.svg",
+    "data_files": [
+      "docs/data/eval_recommendation.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_recommendation",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_committed_figures_match_a_fresh_build",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/run_reliability.svg",
+    "data_files": [
+      "docs/data/run_history.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_runs",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is copied from the private pipeline's run logs and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_committed_figures_match_a_fresh_build",
+    "report_section": "Life cycle: release"
+  }
+]

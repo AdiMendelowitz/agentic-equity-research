@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+import ast
 import csv
+import hashlib
 import importlib.util
+import json
 import math
 import re
 import statistics
@@ -11,6 +14,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+from scipy import stats
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -167,7 +171,7 @@ def test_page_structure_is_accessible(page: _Page) -> None:
 
 
 def test_every_image_has_alt_text_and_ships_with_the_page(site: Path, page: _Page) -> None:
-    assert len(page.images) == len(build_report.FIGURES)
+    assert len(page.images) == len(build_report.FIGURES) + len(build_report.read_traceability())
     for img in page.images:
         assert (img.get("alt") or "").strip()
         assert (site / str(img["src"])).is_file()
@@ -558,7 +562,7 @@ def test_exploratory_section_is_empty_when_the_file_is_absent(tmp_path: Path, mo
 
 def test_new_sections_keep_heading_levels_and_order(site: Path, page: _Page) -> None:
     text = (site / "index.html").read_text(encoding="utf-8")
-    order = ["cohort", "evaluation-baselines", "control", "control-v3"]
+    order = ["lifecycle", "cohort", "evaluation-baselines", "control", "control-v3"]
     if 'id="exploratory-zero-signal"' in text:
         order.append("exploratory-zero-signal")
     order += ["control-seeds", "figures"]
@@ -574,3 +578,303 @@ def test_correction_paragraph_quotes_the_corrected_row(site: Path) -> None:
         row = next(r for r in csv.DictReader(handle) if float(r["signal"]) == 0.6 and r["seed"] == "1008")
     text = (site / "index.html").read_text(encoding="utf-8")
     assert f"from 0.665139 to {row['cv_f1_mean']}" in text
+
+
+TRACE_FILE = ROOT / "docs" / "report" / "traceability.json"
+TRACE_SHA256 = "01c1d1b89aac00ab7e0838855b0255abd20a58e722e905c706d511c59e5dc950"
+TRACE_KEYS = {"figure", "data_files", "producing_function", "regeneration_command", "pinning_test", "report_section"}
+TRACE_FORBIDDEN = (re.compile(r":\d+"), re.compile(r"notes/"), re.compile(r"eval\.db"), re.compile(r"[A-Za-z]:\\"))
+WILSON_CASES = ((0, 10), (10, 10), (314, 629), (1, 2))
+NUMBER = re.compile(r"\d+(?:,\d{3})*(?:\.\d+)?")
+STAGE_IDS = ("data", "features", "model-and-gate", "evaluation", "backtest", "release")
+
+
+def _trace_rows() -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = json.loads(TRACE_FILE.read_text(encoding="utf-8"))
+    return rows
+
+
+def _load_file(name: str, path: Path) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _test_functions(path: Path) -> set[str]:
+    return {n.name for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.FunctionDef)}
+
+
+def test_traceability_file_is_the_pinned_one() -> None:
+    assert hashlib.sha256(TRACE_FILE.read_bytes()).hexdigest() == TRACE_SHA256
+
+
+def test_traceability_rows_hold_exactly_the_six_keys() -> None:
+    rows = _trace_rows()
+    assert rows
+    for row in rows:
+        assert set(row) == TRACE_KEYS, row.get("figure")
+
+
+def test_traceability_names_resolve() -> None:
+    for row in _trace_rows():
+        assert (ROOT / str(row["figure"])).is_file(), row["figure"]
+        data_files = row["data_files"]
+        assert isinstance(data_files, list)
+        for data in data_files:
+            assert (ROOT / str(data)).is_file(), data
+        module_path, symbol = str(row["producing_function"]).split("::")
+        module = _load_file(f"trace_{Path(module_path).stem}", ROOT / module_path)
+        assert callable(getattr(module, symbol)), row["producing_function"]
+        test_path, test_name = str(row["pinning_test"]).split("::")
+        assert test_name in _test_functions(ROOT / test_path), row["pinning_test"]
+
+
+def test_every_svg_has_exactly_one_traceability_row() -> None:
+    figures = [str(r["figure"]) for r in _trace_rows()]
+    on_disk = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "docs" / "img").glob("*.svg"))
+    assert sorted(figures) == on_disk
+    assert len(set(figures)) == len(figures)
+
+
+def test_traceability_values_hold_no_forbidden_content() -> None:
+    def values(item: object) -> list[str]:
+        if isinstance(item, str):
+            return [item]
+        if isinstance(item, list):
+            return [v for entry in item for v in values(entry)]
+        if isinstance(item, dict):
+            return [v for entry in item.values() for v in values(entry)]
+        return []
+
+    for row in _trace_rows():
+        for value in values(row):
+            for pattern in TRACE_FORBIDDEN:
+                assert not pattern.search(value), (pattern.pattern, value)
+
+
+def test_forbidden_patterns_catch_each_kind_of_leak() -> None:
+    leaks = ("a.py:12", "notes/x", "eval.db", "D:\\data")
+    for leak, pattern in zip(leaks, TRACE_FORBIDDEN, strict=True):
+        assert pattern.search(leak)
+
+
+@pytest.mark.parametrize(("k", "n"), WILSON_CASES)
+def test_both_wilson_implementations_match_scipy(k: int, n: int) -> None:
+    figures = _load_file("build_figures_pin", ROOT / "docs" / "report" / "build_figures.py")
+    ci = stats.binomtest(k, n).proportion_ci(confidence_level=0.95, method="wilson")
+    low, high = figures.wilson(k, n)
+    assert low == pytest.approx(ci.low, abs=1e-9)
+    assert high == pytest.approx(ci.high, abs=1e-9)
+    interval = build_report.wilson_interval(k, n)
+    assert interval.low == pytest.approx(ci.low, abs=1e-9)
+    assert interval.high == pytest.approx(ci.high, abs=1e-9)
+
+
+def _stages(site: Path) -> dict[str, str]:
+    text = (site / "index.html").read_text(encoding="utf-8")
+    return {
+        name: re.search(rf'<details id="stage-{name}"[^>]*>(.*?)</details>', text, re.S).group(1)  # type: ignore[union-attr]
+        for name in STAGE_IDS
+    }
+
+
+def _plain(fragment: str) -> str:
+    stripped = re.sub(r"<(code|figcaption)>.*?</\1>", " ", fragment, flags=re.S)
+    return re.sub(r"\bversions? \d\b(?![.\d])", " ", re.sub(r"<[^>]+>", " ", stripped))
+
+
+def _numbers(fragment: str) -> set[str]:
+    return set(NUMBER.findall(_plain(fragment)))
+
+
+def _lifecycle_html(site: Path) -> str:
+    text = (site / "index.html").read_text(encoding="utf-8")
+    return text[text.index('<section id="lifecycle"') : text.index('<section id="cohort"')]
+
+
+def _wilson(k: int, n: int) -> list[str]:
+    ci = stats.binomtest(k, n).proportion_ci(confidence_level=0.95, method="wilson")
+    return [f"{ci.low:.3f}", f"{ci.high:.3f}"]
+
+
+def _csv(name: str) -> list[dict[str, str]]:
+    with (DATA_DIR / name).open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def _expected_numbers() -> set[str]:
+    rec = _csv("eval_recommendation.csv")
+    resolved = {r["recommendation"]: int(r["n_resolved"]) for r in rec}
+    correct = {r["recommendation"]: int(r["n_synth_correct"]) for r in rec}
+    bull, bear = ("BUY",), ("SELL", "AVOID")
+    b, bc = sum(resolved[x] for x in bull), sum(correct[x] for x in bull)
+    s, sc = sum(resolved[x] for x in bear), sum(correct[x] for x in bear)
+    n, k = b + s, bc + sc
+    up, down = bc + (s - sc), sc + (b - bc)
+    out = {f"{n:,}", f"{k:,}", f"{k / n:.3f}", *_wilson(k, n)}
+    out |= {f"{correct[x] / resolved[x]:.3f}" for x in ("BUY", "SELL", "AVOID")}
+    out |= {f"{down / n:.3f}", f"{up / n:.3f}", f"{(b / n) * (up / n) + (s / n) * (down / n):.3f}"}
+    out |= {"1", "10"}
+    gate = _csv("eval_ml_gate.csv")
+    total, skipped = sum(int(r["n_rows"]) for r in gate), sum(int(r["n_skipped"]) for r in gate)
+    g_n, g_k = sum(int(r["n_ml_resolved"]) for r in gate), sum(int(r["n_ml_correct"]) for r in gate)
+    out |= {f"{total:,}", f"{skipped:,}", f"{g_n:,}", f"{g_k:,}", f"{g_k / g_n:.3f}", *_wilson(g_k, g_n)}
+    sharpe = _csv("eval_backtest_sharpe.csv")
+    out |= {f"{sum(int(r['n_rows']) for r in sharpe):,}", str(len(sharpe))}
+    runs = _csv("run_history.csv")
+    out |= {str(len(runs)), str(sum(1 for r in runs if r["outcome"] == "complete" and r["exit_code"].strip() == "0"))}
+    ledger = [
+        json.loads(line)
+        for line in (DATA_DIR / "llm_usage.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    out |= {f"{sum(int(m['calls']) for run in ledger for m in run['by_model']):,}", str(len(ledger))}
+    v3 = _csv("detection_curve_v3.csv")
+    for signal in sorted({r["signal"] for r in v3}, key=float):
+        values = [float(r["model_balanced_accuracy"]) for r in v3 if r["signal"] == signal]
+        half = stats.t.ppf(0.975, len(values) - 1) * statistics.stdev(values) / math.sqrt(len(values))
+        mean = statistics.fmean(values)
+        out |= {f"{mean:.3f}", f"{mean - half:.3f}", f"{mean + half:.3f}", f"{float(signal):.2f}", str(len(values))}
+    return out | {"0", "95", f"{build_report.CHANCE:.2f}"}
+
+
+NOTE_SOURCES = (
+    (build_report.CORRECTION_17_NOV, (ROOT / "docs" / "cards" / "data-card.md", ROOT / "README.md")),
+    (build_report.CORRECTION_22_NOV, (ROOT / "docs" / "prereg" / "control-v3-deviations.md",)),
+    (build_report.LIMITS[2], (ROOT / "README.md",)),
+)
+TIMELINE_KEYS = {"10 November 2026": "pilot", "15 November 2026": "power_v3", "22 November 2026": "cross-validation"}
+
+
+def _timeline_lines() -> list[str]:
+    lines = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+    for path in sorted((ROOT / "docs" / "prereg").glob("*.md")):
+        lines += path.read_text(encoding="utf-8").splitlines()
+    return lines
+
+
+def test_lifecycle_section_has_six_stages_in_order_after_the_summary(site: Path) -> None:
+    text = (site / "index.html").read_text(encoding="utf-8")
+    ids = re.findall(r'<details id="stage-([a-z-]+)"', text)
+    assert ids == list(STAGE_IDS)
+    assert text.index('<section id="lifecycle"') < text.index('<section id="cohort"')
+    assert text.count("<details") == 6
+
+
+def test_every_number_in_the_lifecycle_section_has_a_source(site: Path) -> None:
+    section = _lifecycle_html(site)
+    expected = _expected_numbers()
+    for note, sources in NOTE_SOURCES:
+        source_text = "".join(source.read_text(encoding="utf-8") for source in sources)
+        for token in _numbers(note):
+            assert token in source_text or token in expected, token
+            expected.add(token)
+    dates = set(TIMELINE_KEYS)
+    for date in dates:
+        expected |= _numbers(date)
+    unsourced = _numbers(section) - expected
+    assert not unsourced, sorted(unsourced)
+
+
+def test_the_headline_values_are_on_the_page(site: Path) -> None:
+    section = _plain(_lifecycle_html(site))
+    expected = _expected_numbers()
+    for value in ("629", "314", "0.499", "46", "0.516", "0.530", "0.565", "120", "64", "128"):
+        assert value in expected and value in section, value
+
+
+def test_timeline_prints_a_date_only_where_a_source_line_states_it(site: Path) -> None:
+    text = (site / "index.html").read_text(encoding="utf-8")
+    items = re.findall(r"<li>(.*?)</li>", re.search(r'<ol class="timeline">(.*?)</ol>', text, re.S).group(1), re.S)  # type: ignore[union-attr]
+    lines = _timeline_lines()
+    dated = []
+    for item in items:
+        match = re.search(r"\d{1,2} [A-Z][a-z]+ 2026", item)
+        if match is None:
+            assert "issues/1" in item and not re.search(r"January|February|March|April|May|June|July|August", item)
+            assert not re.search(r"September|October|November|December|20\d\d", _plain(item))
+            continue
+        date = match.group(0)
+        assert any(date in line and TIMELINE_KEYS[date] in line for line in lines), date
+        dated.append(date)
+    assert dated == list(TIMELINE_KEYS)
+
+
+def test_stage_without_a_traceability_row_prints_one_line_and_no_number(site: Path) -> None:
+    rows = _trace_rows()
+    stages = _stages(site)
+    for name in STAGE_IDS:
+        label = f"Life cycle: {name.replace('-', ' ')}"
+        if any(r["report_section"] == label for r in rows):
+            assert "<img" in stages[name]
+    assert "<img" not in stages["features"]
+    assert (
+        re.sub(r"<[^>]+>", "", stages["features"]).replace("Features", "").strip() == build_report.NO_STAGE_EVALUATION
+    )
+    assert _numbers(stages["features"]) == set()
+    assert "<img" not in stages["data"]
+
+
+def test_the_data_stage_prints_no_result_number_beside_its_correction_note(site: Path) -> None:
+    data = _stages(site)["data"].replace(build_report.CORRECTION_17_NOV, "")
+    assert build_report.NO_STAGE_EVALUATION in data
+    assert _numbers(data) <= {"1"}
+
+
+def test_the_correction_notes_keep_their_wording(site: Path) -> None:
+    text = (site / "index.html").read_text(encoding="utf-8")
+    assert text.count(build_report.CORRECTION_17_NOV) == 2
+    assert text.count(build_report.CORRECTION_22_NOV) == 2
+    assert "Correction, 17 November 2026." in build_report.CORRECTION_17_NOV
+    assert "Correction of 22 November 2026" in build_report.CORRECTION_22_NOV
+
+
+def test_backtest_stage_states_no_return_and_no_sharpe_mean(site: Path) -> None:
+    stage = _stages(site)["backtest"]
+    plain = _plain(stage)
+    assert "This figure counts rows per Sharpe bin. It states no return and no performance." in plain
+    assert not re.search(r"mean|average|annuali[sz]ed|\bper year\b", plain, re.I)
+    assert _numbers(stage) <= _expected_numbers()
+    assert "backtest_sharpe_distribution.svg" in stage
+
+
+def test_every_trace_figure_sits_in_its_stage_with_its_pinning_test(site: Path) -> None:
+    stages = _stages(site)
+    for row in _trace_rows():
+        name = str(row["report_section"]).removeprefix("Life cycle: ").replace(" ", "-")
+        stage = stages[name]
+        assert f'src="img/{Path(str(row["figure"])).name}"' in stage
+        assert str(row["pinning_test"]) in stage
+
+
+def test_lifecycle_figures_ship_with_the_page(site: Path) -> None:
+    for name in build_report.lifecycle_figures():
+        assert (site / "img" / name).is_file()
+
+
+def test_lifecycle_section_refuses_an_unknown_stage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = _trace_rows()
+    rows[0] = {**rows[0], "report_section": "Life cycle: elsewhere"}
+    bad = tmp_path / "traceability.json"
+    bad.write_text(json.dumps(rows), encoding="utf-8")
+    monkeypatch.setattr(build_report, "TRACEABILITY_FILE", bad)
+    with pytest.raises(ValueError, match="not usable"):
+        build_report.lifecycle_section()
+
+
+def test_stage_strip_links_every_stage_and_the_page_has_no_script(site: Path) -> None:
+    text = (site / "index.html").read_text(encoding="utf-8")
+    assert "<script" not in text.lower()
+    links = re.findall(r'<nav id="stage-strip"[^>]*>.*?</nav>', text, re.S)
+    assert len(links) == 1
+    assert re.findall(r'href="#stage-([a-z-]+)"', links[0]) == list(STAGE_IDS)
+    for name in STAGE_IDS:
+        assert f'<details id="stage-{name}"' in text
+    assert re.search(r"hidden|display:\s*none", text) is None
+    assert re.search(r"<summary>[^<]+</summary>", text)
+    release = re.search(r'<details id="stage-release".*?</details>', text, re.S)
+    assert release is not None
+    assert _numbers(release.group(0)) == _numbers(_stages(site)["release"])

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import csv
 import importlib.util
+import json
 import re
 import sys
 from pathlib import Path
@@ -120,3 +122,70 @@ def test_ordered_bins_sorts_numerically_not_lexically() -> None:
     assert build_figures.ordered_bins(["-0.5", "-1.0", "-1.5", "0.0"]) == ["-1.5", "-1.0", "-0.5", "0.0"]
     assert build_figures.ordered_bins(["0.1-0.3", "-0.5--0.1"]) != []
     assert build_figures.ordered_bins(["b", "a"]) == ["b", "a"]
+
+
+GAP_8_FIGURES = ("backtest_sharpe_distribution.svg", "run_reliability.svg", "llm_usage.svg")
+DATA_DIR = ROOT / "docs" / "data"
+
+
+def _svg_text(name: str) -> str:
+    svg = (IMG_DIR / name).read_text(encoding="utf-8")
+    return " | ".join(re.findall(r"<text[^>]*>([^<]*)</text>", svg))
+
+
+def _rows(name: str) -> list[dict[str, str]]:
+    with (DATA_DIR / name).open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+def test_gap_8_figures_have_alt_text_on_the_built_page(tmp_path: Path) -> None:
+    spec = importlib.util.spec_from_file_location("build_report_alt", ROOT / "docs" / "report" / "build_report.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    page = module.build(tmp_path).read_text(encoding="utf-8")
+    for name in GAP_8_FIGURES:
+        match = re.search(rf'<img src="img/{re.escape(name)}" alt="([^"]*)"', page)
+        assert match is not None, name
+        assert match.group(1).strip(), name
+
+
+def test_sharpe_figure_draws_the_row_count_of_every_bin() -> None:
+    text = _svg_text("backtest_sharpe_distribution.svg")
+    rows = _rows("eval_backtest_sharpe.csv")
+    for row in rows:
+        assert f"n={int(row['n_rows'])}" in text.split(" | "), row
+    assert f"n={sum(int(r['n_rows']) for r in rows)} rows" in text
+    assert "no trading result is implied" in text
+
+
+def test_run_reliability_figure_draws_the_outcome_counts() -> None:
+    text = _svg_text("run_reliability.svg")
+    rows = _rows("run_history.csv")
+    ok = [r for r in rows if r["outcome"] == "complete" and r["exit_code"].strip() == "0"]
+    bad = [r for r in rows if r["outcome"] == "complete" and r["exit_code"].strip() != "0"]
+    missing = [r for r in rows if r["outcome"] != "complete"]
+    assert f"{len(ok)} of {len(rows)} ({100 * len(ok) / len(rows):.0f}%) completed with exit code 0" in text
+    assert f"complete, exit code 0 (n={len(ok)})" in text
+    assert f"complete, non-zero exit code (n={len(bad)})" in text
+    assert f"no end line logged (n={len(missing)})" in text
+
+
+def test_llm_usage_figure_draws_the_calls_of_every_model() -> None:
+    text = _svg_text("llm_usage.svg")
+    runs = [
+        json.loads(line)
+        for line in (DATA_DIR / "llm_usage.jsonl").read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    calls: dict[str, int] = {}
+    for run in runs:
+        for entry in run["by_model"]:
+            key = f"{entry['provider']}: {entry['model']}"
+            calls[key] = calls.get(key, 0) + int(entry["calls"])
+    assert f"summed over {len(runs)} logged runs" in text
+    labels = text.split(" | ")
+    for key, value in calls.items():
+        assert key in labels, key
+        assert f"{value:,}" in labels, key
