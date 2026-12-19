@@ -1,6 +1,6 @@
 """Wall-time profile of the pipeline graph, per node and per LLM stage, MASTER_PLAN task 2).
 
-A development instrument: production code never imports it. ``scripts/dev/profile_run.py``
+A development instrument: production code never imports it. an external profiling script
 wraps callables at runtime with:func:`timed`, runs ``invoke_pipeline`` for a few tickers in an
 isolated sandbox, and writes:func:`summarise` as Markdown. Nothing here changes a return value
 or swallows an exception; a wrapped call behaves exactly as the original.

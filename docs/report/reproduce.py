@@ -2,13 +2,21 @@
 
 Usage: uv run python docs/report/reproduce.py [--skip-control] [--keep]
 
-Three steps, one output line per artefact (MATCH, DIFFERS or SKIPPED):
+Four steps, one output line per artefact (MATCH, DIFFERS or SKIPPED):
 
 1. Control v3: the pre-registered control is run again with the functions docs/report/run_control_v3.py calls,
    written to the scratch folder and compared byte for byte with docs/data/detection_curve_v3.csv.
 2. Figures: docs/report/build_figures.py is run with --out <scratch>/img and each SVG is compared with docs/img,
    ignoring only the sign of zero and the content-hashed element ids.
-3. Report: docs/report/build_report.py builds the page into <scratch>/site; success is reported as MATCH.
+3. Exploratory diagnostic: docs/report/explore_zero_signal_v3.py is run with --seeds 300 --start 2000, the
+   arguments of the committed file, its summary redirected to the scratch folder, and the file is compared byte for
+   byte with docs/data/exploratory_zero_signal_v3.csv. Slow, so --skip-control skips it with the control.
+4. Report: docs/report/build_report.py builds the page into <scratch>/site and the page is compared with the
+   committed docs/report/page_snapshot.html, after the commit and the Python version in the footer are masked.
+   A change to the data or to the wording therefore needs a deliberate update of the snapshot.
+
+Every other file in docs/data is built outside this repository, so it prints `SKIPPED (built outside this
+repository)` with its name.
 
 The scratch folder is .scratch/reproduce inside the repository (gitignored). It is created and removed by the
 script unless --keep is given. Nothing is written outside the repository folder, and docs/data is never written.
@@ -18,7 +26,9 @@ The last line is `RESULT: REPRODUCED`, or `RESULT: DIFFERS` with exit code 1 whe
 from __future__ import annotations
 
 import argparse
+import contextlib
 import importlib.util
+import io
 import re
 import shutil
 import sys
@@ -32,10 +42,17 @@ SCRATCH = ROOT / ".scratch" / "reproduce"
 REPORT_DIR = ROOT / "docs" / "report"
 COMMITTED_CONTROL = ROOT / "docs" / "data" / "detection_curve_v3.csv"
 COMMITTED_IMG = ROOT / "docs" / "img"
+DATA_DIR = ROOT / "docs" / "data"
+COMMITTED_EXPLORATORY = DATA_DIR / "exploratory_zero_signal_v3.csv"
+PAGE_SNAPSHOT = REPORT_DIR / "page_snapshot.html"
 
 MATCH = "MATCH"
 DIFFERS = "DIFFERS"
 SKIPPED = "SKIPPED"
+PRIVATE_SKIP = "SKIPPED (built outside this repository)"
+EXPLORATORY_LABEL = "docs/data/exploratory_zero_signal_v3.csv"
+EXPLORATORY_ARGS = ["--seeds", "300", "--start", "2000", "--write"]
+REBUILT_DATA = frozenset({COMMITTED_CONTROL.name, COMMITTED_EXPLORATORY.name})
 
 
 def portable(svg: bytes) -> bytes:
@@ -61,6 +78,17 @@ def compare_svg_dirs(fresh_dir: Path, committed_dir: Path) -> dict[str, str]:
     """Compare every SVG name found in either folder; a name missing on one side is DIFFERS."""
     names = sorted({p.name for p in fresh_dir.glob("*.svg")} | {p.name for p in committed_dir.glob("*.svg")})
     return {name: compare_files(fresh_dir / name, committed_dir / name, portable) for name in names}
+
+
+def normalise_page(page: bytes) -> bytes:
+    """Mask the two footer values that differ between builds: the commit and the Python version."""
+    text = re.sub(rb"Commit: <code>[^<]*</code>", b"Commit: <code>COMMIT</code>", page)
+    return re.sub(rb"Built with Python [0-9.]+", b"Built with Python VERSION", text)
+
+
+def private_data_files(data_dir: Path = DATA_DIR) -> list[str]:
+    """Names of the data files that this repository cannot rebuild."""
+    return sorted(p.name for p in data_dir.iterdir() if p.is_file() and p.name not in REBUILT_DATA)
 
 
 def load_module(name: str, path: Path) -> ModuleType:
@@ -100,17 +128,26 @@ def check_figures(scratch: Path) -> dict[str, str]:
     """Rebuild the figures into `<scratch>/img` with build_figures.main and compare with docs/img."""
     module = load_module("build_figures", REPORT_DIR / "build_figures.py")
     out = scratch / "img"
-    status = module.main(["--out", str(out)])
-    if status != 0:
-        return {"build_figures.py": DIFFERS}
+    module.main(["--out", str(out)])
     return compare_svg_dirs(out, COMMITTED_IMG)
 
 
+def check_exploratory(scratch: Path) -> str:
+    """Re-run the exploratory diagnostic with its summary written to `scratch` and compare it with the committed CSV."""
+    module = load_module("explore_zero_signal_v3", REPORT_DIR / "explore_zero_signal_v3.py")
+    scratch.mkdir(parents=True, exist_ok=True)
+    out = scratch / COMMITTED_EXPLORATORY.name
+    module.SUMMARY_PATH = out
+    with contextlib.redirect_stdout(io.StringIO()):
+        module.main(EXPLORATORY_ARGS)
+    return compare_files(out, COMMITTED_EXPLORATORY)
+
+
 def check_report(scratch: Path) -> str:
-    """Build the report page into `<scratch>/site` with build_report.build and report success."""
+    """Build the report page into `<scratch>/site` and compare it with the committed snapshot."""
     module = load_module("build_report", REPORT_DIR / "build_report.py")
     index = Path(module.build(scratch / "site"))
-    return MATCH if index.is_file() and index.stat().st_size > 0 else DIFFERS
+    return compare_files(index, PAGE_SNAPSHOT, normalise_page)
 
 
 def _guarded(step: Callable[[], str], label: str) -> str:
@@ -129,7 +166,7 @@ def _remove_scratch(scratch: Path) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run the three steps, print one line per artefact and return 0 when nothing differs, else 1."""
+    """Run the steps, print one line per artefact and return 0 when nothing differs, else 1."""
     parser = argparse.ArgumentParser(
         description="Rebuild the published artefacts into .scratch/reproduce and compare them with the committed ones.",
         epilog="The control step is slow: it re-runs every cell of the pre-registered grid (all signals and seeds).",
@@ -137,7 +174,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--skip-control",
         action="store_true",
-        help="skip the control v3 re-run (slow: it fits every cell of the pre-registered grid)",
+        help="skip the control v3 and exploratory re-runs (slow: they fit every cell of the grid and 300 seeds)",
     )
     parser.add_argument("--keep", action="store_true", help="keep the scratch folder .scratch/reproduce")
     args = parser.parse_args(argv)
@@ -149,8 +186,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         if args.skip_control:
             results.append(("docs/data/detection_curve_v3.csv", SKIPPED))
+            results.append((EXPLORATORY_LABEL, SKIPPED))
         else:
             results.append(("docs/data/detection_curve_v3.csv", _guarded(lambda: run_control(scratch), "control v3")))
+            results.append((EXPLORATORY_LABEL, _guarded(lambda: check_exploratory(scratch), "exploratory")))
         try:
             figures = check_figures(scratch)
         except Exception as error:
@@ -158,6 +197,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             figures = {"docs/img": DIFFERS}
         results.extend((f"docs/img/{name}", status) for name, status in figures.items())
         results.append(("report page", _guarded(lambda: check_report(scratch), "report")))
+        results.extend((f"docs/data/{name}", PRIVATE_SKIP) for name in private_data_files())
     finally:
         if not args.keep:
             _remove_scratch(scratch)

@@ -13,6 +13,7 @@ from sklearn.pipeline import Pipeline
 
 from aer.ml import models as ml_models
 from aer.ml.constants import (
+    CV_F1_MEAN_MINIMUM,
     CV_TEST_SIZE_BARS,
     FEATURE_COLS,
     MIN_TRAINING_BARS,
@@ -304,3 +305,64 @@ def test_cross_validate_reports_zero_single_class_folds_when_every_fold_has_two_
     pipe = _make_pipeline(DummyClassifier(strategy="constant", constant=1))
     result = _cross_validate(pipe, X, y, splits)
     assert result.single_class_folds == 0
+
+
+def test_gate_skips_on_a_high_fold_standard_deviation_alone(monkeypatch):
+    monkeypatch.setattr(ml_models, "_cross_validate", _fixed_f1([0.80, 0.40, 0.80, 0.40, 0.80]))
+    ens = fit_ensemble(_frame())
+    assert ens is not None
+    assert ens.cv_f1_logistic == pytest.approx(0.64)
+    assert ens.cv_f1_std_logistic == pytest.approx(0.1960, abs=1e-3)
+    assert ens.cv_f1_logistic >= CV_F1_MEAN_MINIMUM
+    assert ens.gate_passed is False
+
+
+def test_gate_skips_on_a_low_fold_mean_alone(monkeypatch):
+    monkeypatch.setattr(ml_models, "_cross_validate", _fixed_f1([0.50] * 5))
+    ens = fit_ensemble(_frame())
+    assert ens is not None
+    assert ens.cv_f1_std_logistic == pytest.approx(0.0)
+    assert ens.cv_f1_logistic < CV_F1_MEAN_MINIMUM
+    assert ens.gate_passed is False
+
+
+def test_gate_passes_when_mean_and_standard_deviation_are_inside_the_limits(monkeypatch):
+    monkeypatch.setattr(ml_models, "_cross_validate", _fixed_f1([0.55, 0.56, 0.54, 0.57, 0.55]))
+    ens = fit_ensemble(_frame())
+    assert ens is not None and ens.gate_passed is True
+
+
+def test_changing_gap_and_holdout_rows_changes_nothing_that_is_fitted(monkeypatch):
+    df = _frame()
+    labelled = df.dropna(subset=["label"])
+    cv_slice, _ = _split_cv_holdout(len(labelled))
+    outside = labelled.index[cv_slice.stop :]
+    perturbed = df.copy()
+    rng = np.random.default_rng(99)
+    perturbed.loc[outside, list(FEATURE_COLS)] = 50.0 + 25.0 * rng.normal(size=(len(outside), len(FEATURE_COLS)))
+    assert not np.allclose(perturbed.loc[outside, list(FEATURE_COLS)], df.loc[outside, list(FEATURE_COLS)])
+
+    real = ml_models._cross_validate
+
+    def _fit(frame: pd.DataFrame):
+        cvs = []
+
+        def _spy(pipe, X, y, splits):
+            cvs.append(real(pipe, X, y, splits))
+            return cvs[-1]
+
+        monkeypatch.setattr(ml_models, "_cross_validate", _spy)
+        return fit_ensemble(frame), cvs
+
+    base, base_cvs = _fit(df)
+    other, other_cvs = _fit(perturbed)
+    assert base is not None and other is not None
+    assert len(base_cvs) == len(other_cvs) == 2
+    for a, b in zip(base_cvs, other_cvs, strict=True):
+        np.testing.assert_array_equal(a.f1_scores, b.f1_scores)
+        np.testing.assert_allclose(a.oof_probs, b.oof_probs, atol=1e-12)
+    assert base.oof_brier == other.oof_brier
+    X_cv = labelled[list(base.features)].iloc[cv_slice]
+    np.testing.assert_allclose(base.lgbm.predict_proba(X_cv), other.lgbm.predict_proba(X_cv), atol=1e-12)
+    np.testing.assert_allclose(base.logistic.predict_proba(X_cv), other.logistic.predict_proba(X_cv), atol=1e-12)
+    np.testing.assert_allclose(base.predict_proba_up(X_cv), other.predict_proba_up(X_cv), atol=1e-12)

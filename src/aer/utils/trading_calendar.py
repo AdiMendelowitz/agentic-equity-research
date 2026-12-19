@@ -3,7 +3,7 @@
 One layer, NYSE-accurate throughout (Adi, 2026-09-24): every function here
 is backed by ``pandas-market-calendars`` (XNYS), including ``add_trading_days`` and
 ``trading_days_between``, which until 2026-09-24 were holiday-blind ``pandas`` business-day helpers
-with a second hand-rolled copy in ``src/prefetch/earnings_window.py``. All nine call sites
+with a second hand-rolled copy in a separate earnings-window module. All nine call sites
 (features label horizon, weekly scorer, alt-data eval, earnings window) now get NYSE sessions.
 This module is the ONLY importer of ``pandas_market_calendars`` in the repo, and
 tests/test_trading_calendar.py fails if another module hand-rolls trading-day arithmetic.

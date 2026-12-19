@@ -4,7 +4,7 @@
 .DESCRIPTION
   Usage: powershell -File tools\land.ps1 -Landing notes\landing\<id>.txt
   Landing file format: first line = commit message; remaining lines = pathspecs to stage (one per line, # comments allowed).
-  Refuses to run if notes/ or CLAUDE.md would be staged, if the author email is not a GitHub noreply address,
+  Refuses to run if notes/, root markdown other than README.md and CHANGELOG.md, or a root dot-folder other than .github would be staged, if the author email is not a GitHub noreply address,
   if gitleaks (when installed) reports a finding, or if a local pre-check fails (package metadata build and test collection,
   run with uv in an environment under .scratch in this folder, removed when both pass). Asks for a yes when more than 20 files are staged.
   After the push it waits for the CI run of the new commit and prints its result (when gh is installed).
@@ -29,7 +29,7 @@ $lines = Get-Content -Path $Landing | Where-Object { $_.Trim() -ne "" -and -not 
 $message = $lines[0]
 $paths = $lines | Select-Object -Skip 1
 if ($paths.Count -eq 0) { throw "landing file lists no paths" }
-foreach ($p in $paths) { if ($p -match '^(notes([\\/]|$)|CLAUDE\.md$)') { throw "refusing to stage internal path: $p" } }
+foreach ($p in $paths) { if ($p -match '^(notes([\\/]|$)|(?!(README|CHANGELOG)\.md$)[^\\/]+\.md$|\.(?!github[\\/])[^\\/]+[\\/])') { throw "refusing to stage internal path: $p" } }
 $email = git --no-pager config --get user.email
 if ($email -notmatch '^\d+\+[A-Za-z0-9-]+@users\.noreply\.github\.com$') { throw "author email is not a GitHub noreply address: $email" }
 # the private history must never reach the public repository, which now carries the old name
@@ -70,7 +70,7 @@ if ($SkipPreChecks) {
 foreach ($p in $paths) { git --no-pager add -- $p }
 $staged = @(git --no-pager diff --cached --name-only)
 if ($staged.Count -eq 0) { throw "nothing staged" }
-foreach ($s in $staged) { if ($s -match '^(notes/|CLAUDE\.md$)') { git --no-pager reset --quiet; throw "internal file staged; landing refused: $s" } }
+foreach ($s in $staged) { if ($s -match '^(notes([\\/]|$)|(?!(README|CHANGELOG)\.md$)[^\\/]+\.md$|\.(?!github[\\/])[^\\/]+[\\/])') { git --no-pager reset --quiet; throw "internal file staged; landing refused: $s" } }
 Write-Output "staged:"; Write-Output $staged
 if ($staged.Count -gt 20 -and $NonInteractive) {
   git --no-pager reset --quiet

@@ -11,7 +11,7 @@ effective_ttl runtime TTL resolver: market-hours short TTL + market_aware extens
 is_market_hours NYSE weekday 09:30-16:00 ET predicate (now-injectable, shared util)
 should_repull_same_day True for prices/quote specs during market hours same-day re-pull
 InteractiveRateLimiter per-session counter; allow blocks at MAX_INTERACTIVE_FETCHES_PER_SESSION
-mark_section_unavailable set brief.degraded=True + data_freshness[section]="data unavailable"
+mark_section_unavailable set brief.degraded=True + data_freshness[section]="data-unavailable"
 """
 
 from aer.prefetch.circuit_breaker import InteractiveRateLimiter, mark_section_unavailable

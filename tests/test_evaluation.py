@@ -352,10 +352,10 @@ def test_resolve_increments_attempts_on_failure(tmp_path, monkeypatch):
     ws.record_brief_generated(brief, {})
     # Backdate resolution_date so the row is eligible for resolution
     conn = sqlite3.connect(str(tmp_path / "eval.db"))
-    conn.execute("UPDATE agent_eval SET resolution_date=?", ("2020-01-01",))
+    conn.execute("UPDATE agent_eval SET resolution_date=?", ("2026-10-01",))
     conn.commit()
     conn.close()
-    with patch("aer.evaluation.weekly_scorer.yf.download", side_effect=Exception("network error")):
+    with patch("aer.evaluation.weekly_scorer.yf.download", side_effect=ConnectionError("network error")):
         ws.resolve_pending_outcomes()
     conn = sqlite3.connect(str(tmp_path / "eval.db"))
     row = conn.execute("SELECT resolution_attempts, resolution_status FROM agent_eval").fetchone()
@@ -382,7 +382,7 @@ def test_resolve_marks_unresolvable_at_max_attempts(tmp_path, monkeypatch):
     )
     conn.commit()
     conn.close()
-    with patch("aer.evaluation.weekly_scorer.yf.download", side_effect=Exception("fail")):
+    with patch("aer.evaluation.weekly_scorer.yf.download", side_effect=ConnectionError("fail")):
         ws.resolve_pending_outcomes()
     conn = sqlite3.connect(str(tmp_path / "eval.db"))
     row = conn.execute("SELECT resolution_status FROM agent_eval").fetchone()
@@ -494,3 +494,220 @@ def test_trading_calendar_bday_consistency():
     target = add_trading_days(start, 5)
     back = add_trading_days(target, -5)
     assert back == start
+
+
+# ---------------------------------------------------------------------------
+# Scorer guards: session keying, exact completed bars, finite closes, narrow exceptions
+# ---------------------------------------------------------------------------
+
+
+def _et(year: int, month: int, day: int, hour: int = 12):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime(year, month, day, hour, tzinfo=ZoneInfo("America/New_York"))
+
+
+@pytest.fixture(autouse=True)
+def _friday_session_clock(monkeypatch):
+    """Pin the scorer clock to a session day (Fri 2 Oct 2026, noon ET) so no test depends on the weekday it runs."""
+    import aer.evaluation.weekly_scorer as ws
+
+    monkeypatch.setattr(ws, "_now_et", lambda: _et(2026, 10, 2))
+
+
+def _scorer(tmp_path, monkeypatch):
+    import aer.evaluation.weekly_scorer as ws
+
+    monkeypatch.setattr(ws, "_EVAL_DB_PATH", tmp_path / "eval.db")
+    return ws
+
+
+def _record(ws, recommendation: str = "BUY", ml_direction: str | None = None, ticker: str = "AAPL") -> None:
+    from aer.models import InvestmentBrief, MLPrediction
+
+    ml = MLPrediction(ticker=ticker, direction=ml_direction) if ml_direction else None
+    ws.record_brief_generated(
+        InvestmentBrief(
+            ticker=ticker, company_name=ticker, recommendation=recommendation, conviction=0.6, ml_prediction=ml
+        ),
+        {},
+    )
+
+
+def _rows(tmp_path, columns: str = "brief_date, resolution_date, resolution_status, resolution_attempts"):
+    conn = sqlite3.connect(str(tmp_path / "eval.db"))
+    try:
+        sql = f"SELECT {columns} FROM agent_eval ORDER BY id"  # noqa: S608 - column lists are literals in this file
+        return conn.execute(sql).fetchall()
+    finally:
+        conn.close()
+
+
+def _fake_download(closes: dict[str, float]):
+    """A yf.download stand-in that returns the bars of `closes` from start (inclusive) to end (exclusive)."""
+    import pandas as pd
+
+    def _download(ticker, start, end, **kwargs):
+        keep = {d: c for d, c in closes.items() if start <= date.fromisoformat(d) < end}
+        return pd.DataFrame({"Close": list(keep.values())}, index=pd.DatetimeIndex(list(keep)))
+
+    return _download
+
+
+BRIEF_DAY = "2026-10-02"
+RESOLUTION_DAY = "2026-10-09"
+
+
+def _resolve_at(ws, now, closes):
+    ws._now_et = lambda: now
+    with patch("aer.evaluation.weekly_scorer.yf.download", side_effect=_fake_download(closes)) as download:
+        resolved = ws.resolve_pending_outcomes()
+    return resolved, download
+
+
+@pytest.mark.parametrize("recommendation", ["BUY", "AVOID"])
+def test_non_finite_close_is_retried_and_never_resolved(tmp_path, monkeypatch, recommendation):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws, recommendation)
+    resolved, _ = _resolve_at(ws, _et(2026, 10, 12, 17), {BRIEF_DAY: 100.0, RESOLUTION_DAY: float("nan")})
+    assert resolved == 0
+    assert _rows(tmp_path, "resolution_status, resolution_attempts, actual_direction, synth_correct") == [
+        ("PENDING", 1, None, None)
+    ]
+
+
+def test_non_finite_brief_close_is_retried_and_never_resolved(tmp_path, monkeypatch):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws, "SELL")
+    resolved, _ = _resolve_at(ws, _et(2026, 10, 12, 17), {BRIEF_DAY: float("nan"), RESOLUTION_DAY: 90.0})
+    assert resolved == 0
+    assert _rows(tmp_path, "resolution_status, resolution_attempts, actual_direction") == [("PENDING", 1, None)]
+
+
+def test_missing_resolution_date_bar_stays_pending_rather_than_resolving_on_a_later_bar(tmp_path, monkeypatch):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws)
+    resolved, _ = _resolve_at(ws, _et(2026, 10, 14, 17), {BRIEF_DAY: 100.0, "2026-10-12": 110.0})
+    assert resolved == 0
+    assert _rows(tmp_path, "resolution_status, resolution_attempts, actual_5d_return") == [("PENDING", 1, None)]
+
+
+def test_brief_bar_on_another_date_stays_pending(tmp_path, monkeypatch):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws)
+    resolved, _ = _resolve_at(ws, _et(2026, 10, 12, 17), {"2026-10-05": 100.0, RESOLUTION_DAY: 110.0})
+    assert resolved == 0
+    assert _rows(tmp_path, "resolution_status, resolution_attempts") == [("PENDING", 1)]
+
+
+def test_resolution_date_before_the_close_is_not_eligible_and_after_it_is(tmp_path, monkeypatch):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws)
+    closes = {BRIEF_DAY: 100.0, RESOLUTION_DAY: 110.0}
+    resolved, download = _resolve_at(ws, _et(2026, 10, 9, 15), closes)
+    assert resolved == 0
+    download.assert_not_called()
+    assert _rows(tmp_path, "resolution_status, resolution_attempts") == [("PENDING", 0)]
+    resolved, _ = _resolve_at(ws, _et(2026, 10, 9, 16), closes)
+    assert resolved == 1
+
+
+def test_record_refuses_saturday_and_sunday_and_stores_nothing(tmp_path, monkeypatch, caplog):
+    ws = _scorer(tmp_path, monkeypatch)
+    for day in (3, 4):
+        ws._now_et = lambda day=day: _et(2026, 10, day, 10)
+        with caplog.at_level(logging.WARNING, logger=ws.logger.name):
+            _record(ws)
+    assert _rows(tmp_path) == []
+    assert sum("not an NYSE session" in r.getMessage() for r in caplog.records) == 2
+
+
+def test_friday_evening_write_is_keyed_on_friday_even_when_utc_is_saturday(tmp_path, monkeypatch):
+    ws = _scorer(tmp_path, monkeypatch)
+    ws._now_et = lambda: _et(2026, 10, 2, 21)
+    _record(ws)
+    assert _rows(tmp_path, "brief_date, resolution_date") == [(BRIEF_DAY, RESOLUTION_DAY)]
+
+
+@pytest.mark.parametrize(
+    ("recommendation", "ml_direction", "brief_close", "resolution_close", "ret", "direction", "synth", "ml"),
+    [
+        ("BUY", "UP", 100.0, 110.0, 0.1, "UP", 1, 1),
+        ("SELL", "UP", 100.0, 90.0, -0.1, "DOWN", 1, 0),
+        ("AVOID", "DOWN", 100.0, 100.0, 0.0, "DOWN", 1, 1),
+        ("BUY", "DOWN", 100.0, 100.0, 0.0, "DOWN", 0, 1),
+    ],
+)
+def test_success_path_stores_return_direction_and_correctness(
+    tmp_path, monkeypatch, recommendation, ml_direction, brief_close, resolution_close, ret, direction, synth, ml
+):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws, recommendation, ml_direction)
+    resolved, _ = _resolve_at(
+        ws, _et(2026, 10, 12, 17), {BRIEF_DAY: brief_close, "2026-10-06": 999.0, RESOLUTION_DAY: resolution_close}
+    )
+    assert resolved == 1
+    status, stored_ret, stored_dir, stored_synth, stored_ml = _rows(
+        tmp_path, "resolution_status, actual_5d_return, actual_direction, synth_correct, ml_correct"
+    )[0]
+    assert status == "RESOLVED"
+    assert stored_ret == pytest.approx(ret, abs=1e-12)
+    assert (stored_dir, stored_synth, stored_ml) == (direction, synth, ml)
+
+
+@pytest.mark.parametrize("error", [ConnectionError("down"), TimeoutError("slow")])
+def test_fetch_errors_count_as_an_attempt(tmp_path, monkeypatch, error):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws)
+    ws._now_et = lambda: _et(2026, 10, 12, 17)
+    with patch("aer.evaluation.weekly_scorer.yf.download", side_effect=error):
+        assert ws.resolve_pending_outcomes() == 0
+    assert _rows(tmp_path, "resolution_status, resolution_attempts") == [("PENDING", 1)]
+
+
+def test_programming_error_propagates_and_is_not_counted_as_an_attempt(tmp_path, monkeypatch):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws)
+    ws._now_et = lambda: _et(2026, 10, 12, 17)
+    with patch.object(ws, "_close_on", side_effect=TypeError("bug")), pytest.raises(TypeError):
+        ws.resolve_pending_outcomes()
+    assert _rows(tmp_path, "resolution_status, resolution_attempts") == [("PENDING", 0)]
+
+
+def test_row_older_than_the_retry_window_becomes_unresolvable_on_its_next_failure(tmp_path, monkeypatch):
+    from aer.ml.constants import RESOLUTION_RETRY_DAYS
+
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws)
+    ws._now_et = lambda: _et(2026, 10, 12, 17)
+    stale = date(2026, 10, 12) - timedelta(days=RESOLUTION_RETRY_DAYS + 1)
+    conn = sqlite3.connect(str(tmp_path / "eval.db"))
+    conn.execute("UPDATE agent_eval SET resolution_date=?", (stale.isoformat(),))
+    conn.commit()
+    conn.close()
+    with patch("aer.evaluation.weekly_scorer.yf.download", side_effect=ConnectionError("down")):
+        ws.resolve_pending_outcomes()
+    assert _rows(tmp_path, "resolution_status, resolution_attempts") == [("UNRESOLVABLE", 1)]
+
+
+def test_unexpected_error_on_one_row_is_logged_counted_and_later_rows_still_resolve(tmp_path, monkeypatch, caplog):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws, ticker="AAPL")
+    _record(ws, ticker="MSFT")
+    ws._now_et = lambda: _et(2026, 10, 12, 17)
+    closes = {date.fromisoformat(BRIEF_DAY): 100.0, date.fromisoformat(RESOLUTION_DAY): 110.0}
+
+    def close_on(ticker, day):
+        if ticker == "AAPL":
+            raise TypeError("bug")
+        return closes[day]
+
+    with patch.object(ws, "_close_on", side_effect=close_on), pytest.raises(TypeError, match="bug"):
+        with caplog.at_level(logging.ERROR, logger=ws.logger.name):
+            ws.resolve_pending_outcomes()
+    assert _rows(tmp_path, "ticker, resolution_status, resolution_attempts") == [
+        ("AAPL", "PENDING", 0),
+        ("MSFT", "RESOLVED", 0),
+    ]
+    assert any("1 rows raised an unexpected error" in r.getMessage() for r in caplog.records)

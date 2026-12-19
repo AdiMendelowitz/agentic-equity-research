@@ -1,4 +1,6 @@
-from pathlib import Path
+import sqlite3
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
@@ -6,6 +8,8 @@ from pydantic import ValidationError
 from aer.evaluation import weekly_scorer
 from aer.evaluation.spec import DEFAULT_SPEC, EvaluationSpec, is_correct
 from aer.ml.constants import PREDICTION_HORIZON_DAYS
+from aer.models import InvestmentBrief
+from aer.utils.trading_calendar import add_trading_days
 
 
 def test_default_horizon_matches_constant() -> None:
@@ -38,9 +42,22 @@ def test_baselines_contain_required_entries() -> None:
     assert "shuffled_label" in DEFAULT_SPEC.baselines
 
 
-def test_weekly_scorer_references_default_spec() -> None:
-    source = Path(weekly_scorer.__file__).read_text(encoding="utf-8")
-    assert "DEFAULT_SPEC" in source
+def test_stored_resolution_date_is_the_spec_lag_after_the_brief_date(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(weekly_scorer, "_EVAL_DB_PATH", tmp_path / "eval.db")
+    monkeypatch.setattr(
+        weekly_scorer, "_now_et", lambda: datetime(2026, 10, 2, 12, tzinfo=ZoneInfo("America/New_York"))
+    )
+    weekly_scorer.record_brief_generated(
+        InvestmentBrief(ticker="AAPL", company_name="A", recommendation="BUY", conviction=0.5), {}
+    )
+    conn = sqlite3.connect(str(tmp_path / "eval.db"))
+    stored = conn.execute("SELECT brief_date, resolution_date FROM agent_eval").fetchone()
+    conn.close()
+    assert stored == (
+        "2026-10-02",
+        add_trading_days(date(2026, 10, 2), DEFAULT_SPEC.resolution_lag_trading_days).isoformat(),
+    )
+    assert stored[1] == "2026-10-09"
 
 
 def test_every_class_has_a_rule() -> None:

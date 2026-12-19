@@ -77,6 +77,21 @@ class TestCircuitBreakerBasics:
         assert result.degraded is False
         assert result.data_freshness is None
 
+    def test_apply_interactive_cap_unchanged_when_count_equals_cap(self) -> None:
+        """Verify count == cap is not a breach; only count > cap marks the brief."""
+        brief = InvestmentBrief(
+            ticker="AAPL",
+            company_name="Apple",
+            recommendation="BUY",
+            conviction=0.8,
+        )
+
+        result = apply_interactive_cap(brief, session_fetch_count=5, cap=5, domain="prices")
+
+        assert result is brief
+        assert result.degraded is False
+        assert result.data_freshness is None
+
     def test_apply_interactive_cap_marks_unavailable_on_breach(self) -> None:
         """Verify brief is marked degraded when fetch count exceeds cap."""
         brief = InvestmentBrief(

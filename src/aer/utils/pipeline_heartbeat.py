@@ -3,7 +3,7 @@
 run_pipeline writes ``pipeline_heartbeat.json`` beside run_status.json at start, after every ticker
 and at exit, so a run that dies or hangs is visible while it happens. The 2026-09-24 run stopped
 mid-ticker at 20:44:02Z and nothing recorded it for ~14 h, because run_status.json is written only
-at the end. ``assess`` is the single judgement used by scripts/pipeline_watchdog.py.
+at the end. ``assess`` is the single judgement used by an external watchdog script.
 
 "Run completed" is still the pipeline exit line plus a fresh run_status.json; the heartbeat is
 liveness only.

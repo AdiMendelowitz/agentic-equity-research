@@ -23,13 +23,17 @@ What the stored columns mean:
 
 import json
 import logging
+import math
 import sqlite3
 import threading
 import time
 import uuid
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
+import pandas as pd
 import yfinance as yf
+from yfinance.exceptions import YFException
 
 from aer.evaluation.eval_models import EVAL_SCHEMA, EVAL_UNIQUE_INDEX, compute_synth_correct
 from aer.evaluation.spec import DEFAULT_SPEC
@@ -39,11 +43,12 @@ from aer.ml.constants import (
     MAX_RESOLUTION_ATTEMPTS,
     MIN_OOS_FOR_DECISIONS,
     MIN_OOS_FOR_MEANINGFUL_ACCURACY,
+    RESOLUTION_RETRY_DAYS,
 )
 from aer.models import InvestmentBrief
 from aer.paths import PROJECT_ROOT as _PROJECT_ROOT
 from aer.utils.db import connect_db
-from aer.utils.trading_calendar import add_trading_days
+from aer.utils.trading_calendar import add_trading_days, is_trading_day, last_completed_session
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +57,19 @@ _EVAL_DB_PATH = _PROJECT_ROOT / "eval_log" / "eval.db"
 _DB_LOCK = threading.Lock()
 _RUN_ID = uuid.uuid4().hex
 _skipped_reruns = 0
+_ET = ZoneInfo("America/New_York")
+
+
+class PriceUnavailableError(ValueError):
+    """A close needed to score a row is missing, off its date or not finite."""
+
+
+# A missing or failed price fetch. Anything else is a programming error and propagates.
+_FETCH_ERRORS = (PriceUnavailableError, OSError, YFException)
+
+
+def _now_et() -> datetime:
+    return datetime.now(_ET)
 
 
 class DuplicateTickerDayError(RuntimeError):
@@ -124,8 +142,12 @@ def record_brief_generated(brief: InvestmentBrief, quality_metrics: dict) -> Non
     """Write a PENDING eval row for this brief. Call after invoke_pipeline() returns."""
     global _skipped_reruns
     _init_db()
-    today_str = date.today().isoformat()
-    resolution_date = add_trading_days(date.today(), DEFAULT_SPEC.resolution_lag_trading_days).isoformat()
+    session = _now_et().date()
+    if not is_trading_day(session):
+        logger.warning("agent_eval row for %s refused: %s is not an NYSE session", brief.ticker, session)
+        return
+    today_str = session.isoformat()
+    resolution_date = add_trading_days(session, DEFAULT_SPEC.resolution_lag_trading_days).isoformat()
     ml = brief.ml_prediction
     now = time.time()
 
@@ -180,11 +202,32 @@ def record_brief_generated(brief: InvestmentBrief, quality_metrics: dict) -> Non
             conn.close()
 
 
+def _close_on(ticker: str, day: date) -> float:
+    """The adjusted close of ticker on exactly day. Raises PriceUnavailableError when it is absent or not finite."""
+    hist = yf.download(ticker, start=day, end=add_trading_days(day, 3), progress=False, auto_adjust=True)
+    if hist.empty:
+        raise PriceUnavailableError(f"empty yfinance response for {day}")
+    if hasattr(hist.columns, "levels"):
+        hist.columns = hist.columns.get_level_values(0)
+    if "Close" not in hist.columns:
+        raise PriceUnavailableError(f"no Close column for {day}")
+    first = pd.Timestamp(hist.index[0]).date()
+    if first != day:
+        raise PriceUnavailableError(f"no bar on {day}, first bar is {first}")
+    close = float(hist["Close"].iloc[0])
+    if not math.isfinite(close):
+        raise PriceUnavailableError(f"close on {day} is not finite")
+    return close
+
+
 def resolve_pending_outcomes() -> int:
-    """Fetch actual outcomes for matured PENDING rows. Returns count of resolved rows."""
+    """Fetch actual outcomes for PENDING rows whose resolution session has closed. Returns count of resolved rows."""
     _init_db()
-    today_str = date.today().isoformat()
+    now_et = _now_et()
+    today = now_et.date()
+    today_str = last_completed_session(now_et).isoformat()
     resolved = 0
+    unexpected: list[Exception] = []
 
     with _DB_LOCK:
         conn = _connect()
@@ -210,31 +253,8 @@ def resolve_pending_outcomes() -> int:
 
         try:
             resolution_date = date.fromisoformat(row["resolution_date"])
-            hist = yf.download(
-                ticker,
-                start=resolution_date,
-                end=add_trading_days(resolution_date, 3),
-                progress=False,
-                auto_adjust=True,
-            )
-            if hist.empty:
-                raise ValueError("empty yfinance response")
-
-            if hasattr(hist.columns, "levels"):
-                hist.columns = hist.columns.get_level_values(0)
-
-            brief_hist = yf.download(
-                ticker,
-                start=date.fromisoformat(row["brief_date"]),
-                end=add_trading_days(date.fromisoformat(row["brief_date"]), 3),
-                progress=False,
-                auto_adjust=True,
-            )
-            if hasattr(brief_hist.columns, "levels"):
-                brief_hist.columns = brief_hist.columns.get_level_values(0)
-
-            brief_close = float(brief_hist["Close"].iloc[0])
-            resolution_close = float(hist["Close"].iloc[0])
+            brief_close = _close_on(ticker, date.fromisoformat(row["brief_date"]))
+            resolution_close = _close_on(ticker, resolution_date)
             actual_return = resolution_close / brief_close - 1
             actual_direction = "UP" if actual_return > 0 else "DOWN"
 
@@ -269,10 +289,11 @@ def resolve_pending_outcomes() -> int:
                     conn.close()
             resolved += 1
 
-        except Exception as exc:
+        except _FETCH_ERRORS as exc:
             logger.warning("Resolution failed for row %d (%s): %s", row_id, ticker, exc)
             new_attempts = attempts + 1
-            status = "UNRESOLVABLE" if new_attempts >= MAX_RESOLUTION_ATTEMPTS else "PENDING"
+            stale = (today - resolution_date).days > RESOLUTION_RETRY_DAYS
+            status = "UNRESOLVABLE" if new_attempts >= MAX_RESOLUTION_ATTEMPTS or stale else "PENDING"
             with _DB_LOCK:
                 conn = _connect()
                 try:
@@ -283,7 +304,13 @@ def resolve_pending_outcomes() -> int:
                     conn.commit()
                 finally:
                     conn.close()
+        except Exception as exc:  # one row's fault must not stop later rows; re-raised after the loop
+            logger.exception("Unexpected error for row %d (%s), not counted as an attempt", row_id, ticker)
+            unexpected.append(exc)
 
+    if unexpected:
+        logger.error("%d rows raised an unexpected error; the later rows were still processed", len(unexpected))
+        raise unexpected[0]
     return resolved
 
 

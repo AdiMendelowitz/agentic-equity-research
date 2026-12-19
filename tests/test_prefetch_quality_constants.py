@@ -1,6 +1,6 @@
 """Boundary tests for data-quality Final thresholds.
 
-Per CLAUDE.md mandate: one boundary assertion per new Final threshold.
+One boundary assertion per new Final threshold.
 Helpers _interactive_capped and _stress_shortened are local to this module;
 production implementations live in aer.prefetch.
 """
@@ -21,7 +21,7 @@ from aer.utils.cost_thresholds import MAX_INTERACTIVE_FETCHES_PER_SESSION
 
 
 def _interactive_capped(count: int, cap: int) -> bool:
-    """Return True when count has reached or exceeded the cap (inclusive breach)."""
+    """Return True when count >= cap; the real limiter's allow() blocks later, at count > cap."""
     return count >= cap
 
 

@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 
+import aer.prefetch.manifest as manifest_module
 from aer.prefetch.manifest import MANIFEST, SourceSpec
 
 # The 10 business-area names that must appear in MANIFEST (cot, pelosi and finviz are not in this slice).
@@ -212,3 +213,12 @@ def test_contract_template_matches_real_key(
         f"SourceSpec '{spec.name}' template '{spec.cache_key_template}' resolves to "
         f"'{expected_key}' but no matching key in written_keys(): {sorted(written)[:15]}"
     )
+
+
+def test_flags_set_in_manifest_are_not_documented_as_reserved() -> None:
+    """A field documented as reserved or without effect must not be set True by any MANIFEST entry."""
+    assert any(spec.market_aware for spec in MANIFEST)
+    assert any(spec.vintage for spec in MANIFEST)
+    docs = ((manifest_module.__doc__ or "") + (SourceSpec.__doc__ or "")).lower()
+    assert "reserved" not in docs
+    assert "no effect" not in docs

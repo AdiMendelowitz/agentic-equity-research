@@ -6,9 +6,9 @@ Adding a new source = append one entry. No other change required.
 Domain Literal includes 'news' and 'lseg' as first-class values. A design with only
 ['data','agent','brief'] silently misrouted news-domain keys.
 
-Forward-compatibility: market_aware and vintage fields are reserved
-(per-source market-aware TTL and point-in-time vintage tracking). They default to
-False and currently have no effect.
+The market_aware and vintage fields default to False. market_aware is read by
+effective_ttl and should_repull_same_day in aer.prefetch.market_aware. vintage is
+recorded per spec and is not read by any code in this package.
 """
 
 from __future__ import annotations
@@ -50,11 +50,12 @@ class SourceSpec:
     Per-domain external-call allowance from PREFETCH_BUDGET_* in
     src/aer/utils/constants.py. Driver enforces soft-skip at breach.
     market_aware:
-    RESERVED: per-source market-aware TTL extension.
-    Has no effect yet. Do not set True.
+    True routes the TTL through market_aware_ttl (weekend and holiday extension) in
+    effective_ttl; on the prices and prices:current specs it also selects the short
+    market-hours TTL and the same-day re-pull.
     vintage:
-    RESERVED: point-in-time vintage / run manifest support.
-    Has no effect yet. Do not set True.
+    True marks a modeling-relevant spec for point-in-time vintage tracking. Nothing in
+    this package reads it.
     """
 
     name: str
@@ -64,7 +65,7 @@ class SourceSpec:
     scope: Literal["per-ticker", "global"]
     domain: Literal["data", "agent", "brief", "news", "lseg"]
     call_budget: int
-    # Reserved: leave False in all SourceSpec entries
+    # Both default to False; see the field notes in the class docstring
     market_aware: bool = field(default=False)
     vintage: bool = field(default=False)
 
@@ -89,13 +90,14 @@ def map_key_prefix_to_source(key: str) -> str | None:
 # ---------------------------------------------------------------------------
 # MANIFEST
 # ---------------------------------------------------------------------------
-# One SourceSpec per fetcher across all 12 external data domains.
+# One SourceSpec per fetcher.
 # Real cache_key_template values are taken verbatim from the fetcher sources.
-# TWO date-stamped specs are registered with {date_str} placeholders so the callers
+# THREE date-stamped specs are registered with {date_str} placeholders so the callers
 # can thread a single run-level as_of date into both the prefetch write key and the
 # downstream probe key:
 #   1. news:{ticker}:{date_str}              domain=news,  per-ticker
 #   2. options:regime:{date_str}             domain=agent, global
+#   3. factors:ken_french_daily:{date_str}   domain=data,  global
 #
 # IMPORTANT: `get_regime` (regime:current, domain=data) and `get_options_regime`
 # (options:regime:{date_str}, domain=agent) are DISTINCT specs - both are registered.
@@ -110,7 +112,7 @@ def _build_manifest() -> list[SourceSpec]:
     """Build and return the full MANIFEST list.
 
     Imports are deferred to this function to avoid import-time side effects and
-    circular dependencies (CLAUDE.md: no module-level date.today() or heavy imports).
+    circular dependencies (no module-level date.today() or heavy imports).
     """
     # ── Breadth ──────────────────────────────────────────────────────────────
     from aer.data.breadth import get_breadth_snapshot  # noqa: PLC0415

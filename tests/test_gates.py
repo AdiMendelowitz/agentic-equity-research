@@ -54,10 +54,10 @@ def test_sqlite_connect_centralised_in_db_module():
 
 
 def test_gitignore_excludes_internal_files():
-    """.gitignore lists notes/ and CLAUDE.md so internal controls are never published."""
+    """.gitignore keeps notes/, local root markdown and root dot-folders other than .github out of the public tree."""
     lines = {ln.strip() for ln in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()}
-    assert "notes/" in lines
-    assert "CLAUDE.md" in lines
+    for rule in ("notes/", "/*.md", "!/README.md", "!/CHANGELOG.md", "/.*/", "!/.github/"):
+        assert rule in lines, rule
 
 
 EVAL_HEADERS = {

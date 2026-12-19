@@ -7,8 +7,10 @@ import importlib.util
 import json
 import math
 import re
+import shutil
 import statistics
 import sys
+from dataclasses import replace
 from html.parser import HTMLParser
 from pathlib import Path
 from types import ModuleType
@@ -22,6 +24,9 @@ sys.path.insert(0, str(ROOT / "src"))
 from aer.demo.control_v3 import CellV3, analyse  # noqa: E402
 
 DATA_DIR = ROOT / "docs" / "data"
+README_TEXT = (ROOT / "README.md").read_text(encoding="utf-8")
+MODEL_CARD_TEXT = (ROOT / "docs" / "cards" / "model-card.md").read_text(encoding="utf-8")
+DATA_CARD_TEXT = (ROOT / "docs" / "cards" / "data-card.md").read_text(encoding="utf-8")
 T_975_19 = 2.093024
 V3_HEADER = (
     "signal,seed,gate_passed,model_used,cv_f1_mean,cv_f1_std,model_balanced_accuracy,"
@@ -818,24 +823,30 @@ def test_stage_without_a_traceability_row_prints_one_line_and_no_number(site: Pa
     assert "<img" not in stages["data"]
 
 
-def test_the_data_stage_prints_no_result_number_beside_its_correction_note(site: Path) -> None:
-    data = _stages(site)["data"].replace(build_report.CORRECTION_17_NOV, "")
+def test_the_data_stage_prints_no_number_and_links_to_the_cohort_section(site: Path) -> None:
+    data = _stages(site)["data"]
+    assert build_report.CORRECTION_17_NOV not in data
+    assert 'href="#cohort"' in data
     assert build_report.NO_STAGE_EVALUATION in data
     assert _numbers(data) <= {"1"}
 
 
 def test_the_correction_notes_keep_their_wording(site: Path) -> None:
     text = (site / "index.html").read_text(encoding="utf-8")
-    assert text.count(build_report.CORRECTION_17_NOV) == 2
+    assert text.count(build_report.CORRECTION_17_NOV) == 1
     assert text.count(build_report.CORRECTION_22_NOV) == 2
     assert "Correction, 17 November 2026." in build_report.CORRECTION_17_NOV
     assert "Correction of 22 November 2026" in build_report.CORRECTION_22_NOV
 
 
-def test_backtest_stage_states_no_return_and_no_sharpe_mean(site: Path) -> None:
+def test_backtest_stage_calls_the_figure_a_private_performance_distribution(site: Path) -> None:
     stage = _stages(site)["backtest"]
     plain = _plain(stage)
-    assert "This figure counts rows per Sharpe bin. It states no return and no performance." in plain
+    assert (
+        "This figure counts rows per Sharpe-ratio bin from the private backtesting step. It is a performance "
+        "distribution; the public tree cannot rebuild it." in plain
+    )
+    assert "states no return and no performance" not in plain
     assert not re.search(r"mean|average|annuali[sz]ed|\bper year\b", plain, re.I)
     assert _numbers(stage) <= _expected_numbers()
     assert "backtest_sharpe_distribution.svg" in stage
@@ -878,3 +889,133 @@ def test_stage_strip_links_every_stage_and_the_page_has_no_script(site: Path) ->
     release = re.search(r'<details id="stage-release".*?</details>', text, re.S)
     assert release is not None
     assert _numbers(release.group(0)) == _numbers(_stages(site)["release"])
+
+
+def _own_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for source in DATA_DIR.iterdir():
+        if source.is_file():
+            shutil.copyfile(source, tmp_path / source.name)
+    monkeypatch.setattr(build_report, "DATA_DIR", tmp_path)
+    return tmp_path
+
+
+def _recommendation_rows(all_correct: bool) -> str:
+    lines = ["recommendation,n_rows,n_resolved,n_synth_correct"]
+    for r in _csv("eval_recommendation.csv"):
+        correct = r["n_resolved"] if all_correct else r["n_synth_correct"]
+        lines.append(f"{r['recommendation']},{r['n_rows']},{r['n_resolved']},{correct}")
+    return "\n".join(lines) + "\n"
+
+
+def _recorded_interval(all_correct: bool) -> tuple[int, int, list[str]]:
+    rows = [r for r in _csv("eval_recommendation.csv") if r["recommendation"] != "HOLD"]
+    n = sum(int(r["n_resolved"]) for r in rows)
+    k = n if all_correct else sum(int(r["n_synth_correct"]) for r in rows)
+    return n, k, _wilson(k, n)
+
+
+def test_the_paired_sentence_follows_the_paired_p_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    summaries = build_report.control()
+    real = build_report.gate_comparison(summaries)
+    assert real is not None
+    assert real.paired_p_value >= 0.05
+    assert "found no clear change in how often the gate passed" in build_report._gate_note(summaries)
+    for p_value, phrase in ((0.01, "found a clear change"), (0.05, "found no clear change")):
+        monkeypatch.setattr(build_report, "gate_comparison", lambda s, p=p_value: replace(real, paired_p_value=p))
+        assert phrase in build_report._gate_note(summaries)
+
+
+def test_the_side_by_side_verdict_follows_the_recorded_interval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    n, k, (low, high) = _recorded_interval(all_correct=False)
+    expected = "contains" if float(low) <= 0.5 <= float(high) else "excludes"
+    assert f"the interval {expected} 0.50" in build_report._side_by_side()
+    data = _own_data(tmp_path, monkeypatch)
+    (data / "eval_recommendation.csv").write_text(_recommendation_rows(all_correct=True), encoding="utf-8")
+    _, _, (low, high) = _recorded_interval(all_correct=True)
+    assert float(low) > 0.5
+    flipped = build_report._side_by_side()
+    assert "the interval excludes 0.50" in flipped
+    assert "the interval contains 0.50" not in flipped
+
+
+def test_the_design_effect_sentence_follows_every_interval(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    n, k, _ = _recorded_interval(all_correct=False)
+    effects = [r.effect for r in build_report.design_effect_rows(k, n)]
+    contained = all(
+        float(_wilson(round(k / e), round(n / e))[0]) <= 0.5 <= float(_wilson(round(k / e), round(n / e))[1])
+        for e in effects
+    )
+    assert contained
+    assert "every interval still contains 0.50" in build_report._evaluation_result()
+    data = _own_data(tmp_path, monkeypatch)
+    (data / "eval_recommendation.csv").write_text(_recommendation_rows(all_correct=True), encoding="utf-8")
+    flipped = build_report._evaluation_result()
+    assert "not every interval contains 0.50" in flipped
+    assert "every interval still contains" not in flipped
+
+
+def test_the_ml_gate_credits_the_recorded_predictions_not_one_model(site: Path) -> None:
+    wording = "carry the LightGBM member's direction, or the selected model's for any recorded before the two-model"
+    text = (site / "index.html").read_text(encoding="utf-8").replace("&#x27;", "'")
+    assert "recorded LightGBM direction" not in text
+    assert wording in text
+    assert wording in build_report._model_gate_result()
+    ml_alt = dict(build_report.FIGURES)["ml_gate.svg"]
+    assert wording in ml_alt
+    assert wording in README_TEXT
+    assert (
+        "carry the LightGBM member's direction when they were recorded with the two-model ensemble" in MODEL_CARD_TEXT
+    )
+
+
+def test_the_recommendation_file_must_have_its_header(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = _own_data(tmp_path, monkeypatch)
+    text = (data / "eval_recommendation.csv").read_text(encoding="utf-8")
+    (data / "eval_recommendation.csv").write_text(text.replace("n_rows", "rows", 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="unexpected header"):
+        build_report.read_csv("eval_recommendation.csv")
+    with pytest.raises(ValueError, match="unexpected header"):
+        build_report.cohort()
+
+
+def test_the_recommendation_file_must_hold_exactly_the_four_labels(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = _own_data(tmp_path, monkeypatch)
+    text = (data / "eval_recommendation.csv").read_text(encoding="utf-8")
+    (data / "eval_recommendation.csv").write_text(text.replace("AVOID", "STRONG_BUY", 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="unexpected recommendation labels"):
+        build_report.cohort()
+    (data / "eval_recommendation.csv").write_text(text + "WATCH,1,0,0\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="unexpected recommendation labels"):
+        build_report.cohort()
+
+
+def test_the_gate_comparison_refuses_different_seed_ids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = _own_data(tmp_path, monkeypatch)
+    lines = (data / "detection_curve.csv").read_text(encoding="utf-8").splitlines()
+    header = lines[0].split(",")
+    last_signal = max({line.split(",")[0] for line in lines[1:]}, key=float)
+    out = [lines[0]]
+    for line in lines[1:]:
+        cells = line.split(",")
+        if cells[0] == last_signal and cells[header.index("seed")] == "0":
+            cells[header.index("seed")] = "999"
+        out.append(",".join(cells))
+    (data / "detection_curve.csv").write_text("\n".join(out) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="same seed ids"):
+        build_report.gate_comparison(build_report.control())
+
+
+def test_the_data_card_lists_the_literals_and_the_universe_rule() -> None:
+    for literal in ("10 November 2026", "15 November 2026", "22 November 2026", "46 seeds per signal strength"):
+        assert literal in DATA_CARD_TEXT
+    assert (
+        "The universe is 50 widely followed US-listed names adopted by the author in the predecessor private "
+        "project, plus SolarEdge (SEDG) added by the author. The selection date was not recorded. The list was "
+        "chosen with knowledge of market attention at the time, so results speak for these names only."
+    ) in DATA_CARD_TEXT
+    assert "row unit and window not recorded in the public tree" in DATA_CARD_TEXT
+    assert "209 ticker-days" in DATA_CARD_TEXT

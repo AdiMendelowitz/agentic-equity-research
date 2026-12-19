@@ -2,6 +2,26 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.3.2 (14 December 2026)
+
+Added
+- `aer.evaluation.scoring`: the scoring entry point the evaluation contract binds. Row 1 is the Pesaran-Timmermann score with both margins taken on each brief date, so it measures selection across names on a date and leaves out market timing common to all of them; its block means over 20-session blocks are tested by the studentised sign-flip test. The fold-wide score is reported beside it, split exactly into its within-date and between-date parts, with the count of dates and rows that score 0 and the attenuation factor that puts the row 1 mean in context. Rows 2, 7 and 8 cover the plain hit rate, a market-relative hit rate against SPY and paired comparisons with two past-only benchmarks (5-session momentum and the ticker's past up-rate, Holm across the two). Each row draws from its own seeded random stream, and a brief date carrying a time of day is refused.
+- A bound template for folds too short to test: for design effects 1, 2, 5 and 10, the row 1 interval, a Wilson interval for the hit rate at the effective sample size, and the one-sided power to detect a 5-point edge.
+- A frame builder that applies every eligibility rule (NYSE session, a 5-session resolution, no duplicate ticker-session, both closes present) with a count per rule, computes outcomes from a frozen price file, and gives rows 7 and 8 their own masks.
+- The later study's stopping rule in code: at least 20 blocks of 20 sessions, at least 2,349 calls (783 at a fixed design effect of 3, the simulated 95th percentile for the row 1 score), and at least the block count that simulation shows gives 80 percent power.
+- `tools/freeze_manifest.py`: a count-only manifest of a frozen copy of the evaluation store, checked against its sha256 and opened read-only, with the adjusted closes the scorer needs; outcome columns are read only as present or absent.
+- `aer.evaluation.power_sim`: processes for an up-leaning caller, a caller who follows the market, an up-leaning caller with skill, a caller whose lean flips when the market turns, and a persistent per-ticker effect, and grids v3 to v5 at 120 to 800 dates. The simulations measured that block MCC, block balanced accuracy, the fold-wide score and the score centred within each block reject far too often with no skill, which is why none of them is tested; the date-centred score holds its size in every process without a ticker effect.
+- Tests for the gate and holdout guards, the trading calendar, the prefetch claims and the report's reproduction, including a comparison of the built page with a committed snapshot.
+- Tests that pin the prefetch rate limiter at its cap (the call at the cap is allowed, the next is refused), refuse an unknown price domain, and check that the leak guard flags references to the private parent project.
+Changed
+- The evaluation store marks a row UNRESOLVABLE once its price fetch has failed more than 30 days after its resolution date, refuses a non-finite close or a bar on the wrong date, and keeps resolving later rows when one row raises an unexpected error, counting it separately.
+- `docs/report/reproduce.py` compares the figure data and the page, not only the figures.
+- The data card states the universe rule (50 widely followed US-listed names adopted in the predecessor private project, plus SolarEdge) and the store's one write per ticker-day; the model card's label wording no longer claims a guard for stock splits.
+- ADR 0004 and ADR 0005 amended to match the gate and the evaluation unit as built.
+- The public-tree leak guards in `.gitignore`, CI, `tools/land.ps1`, `tools/release.ps1` and `tools/redact_check.py` now apply one generic rule: no root markdown other than README.md and CHANGELOG.md, and no root dot-folder other than .github.
+- Prefetch docstrings now state what the manifest's `market_aware` and `vintage` fields do and that the rate limiter refuses the first call over its cap; `resolve_prices_ttl_for_domain` raises `ValueError` for an unknown domain instead of falling back to a default; type-only imports replace six lint suppressions; comments no longer refer to internal review labels.
+- Version 0.3.2 in `pyproject.toml`, `CITATION.cff` and `uv.lock`.
+
 ## 0.3.1 (10 December 2026)
 
 Added

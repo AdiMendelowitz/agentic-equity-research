@@ -58,7 +58,7 @@ function Complete-Cycle([bool]$passed) {
 $head = (git --no-pager rev-parse --short HEAD)
 Add-Result "cycle started $stamp action=$Action landing=$Landing lock=$($Lock.IsPresent) fix=$(-not $NoFix.IsPresent) commit=$head"
 
-# Claude lists the sha256 of every file it wrote for this request; a mismatch means a write did not reach this disk.
+# The request lists the sha256 of every file written for it; a mismatch means a write did not reach this disk.
 if ($ResultFile -ne "") {
   $requestPath = Join-Path $runs ("requests\" + [System.IO.Path]::GetFileNameWithoutExtension($ResultFile) + ".request")
   if (Test-Path -Path $requestPath) {

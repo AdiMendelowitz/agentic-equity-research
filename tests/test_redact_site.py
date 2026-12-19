@@ -35,6 +35,16 @@ def test_html_files_are_scanned(scan: ModuleType, tmp_path: Path, capsys: pytest
     assert "index.html: email" in capsys.readouterr().out
 
 
+def test_private_references_are_flagged(scan: ModuleType, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    site = tmp_path / "site"
+    site.mkdir()
+    cases = ("the 30" + "a review flagged", "built in the private source " + "project", "Private source " + "project")
+    for text in cases:
+        (site / "index.html").write_text(f"<p>{text}</p>\n", encoding="utf-8")
+        assert scan.main(["redact_check.py", str(site)]) == 1
+        assert "index.html: private_reference" in capsys.readouterr().out
+
+
 def test_clean_html_passes(scan: ModuleType, tmp_path: Path) -> None:
     site = tmp_path / "site"
     site.mkdir()

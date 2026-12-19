@@ -1,6 +1,12 @@
 # internal controls and session records (never public)
 notes/
-CLAUDE.md
+# root markdown other than the README and changelog is local
+/*.md
+!/README.md
+!/CHANGELOG.md
+# root dot-folders other than .github hold local tool state
+/.*/
+!/.github/
 # secrets and runtime state
 .env
 .cache/
@@ -15,8 +21,7 @@ eval_log/
 logs/
 # scratch of the release, quick-start and landing checks; a passing run removes its own
 .scratch/
-# local tool output and Claude Code session state
-.claude/
+# local tool output
 graphify-out/
 # python
 __pycache__/

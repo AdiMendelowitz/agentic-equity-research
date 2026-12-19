@@ -64,8 +64,14 @@ def test_svg_comparison_uses_the_portable_form(tmp_path: Path) -> None:
     _write(fresh / "changed.svg", b'<path d="M 0 1"/>')
     _write(committed / "changed.svg", b'<path d="M 0 2"/>')
     _write(fresh / "only_fresh.svg", b"<svg/>")
+    _write(committed / "only_committed.svg", b"<svg/>")
     result = reproduce.compare_svg_dirs(fresh, committed)
-    assert result == {"changed.svg": "DIFFERS", "only_fresh.svg": "DIFFERS", "same.svg": "MATCH"}
+    assert result == {
+        "changed.svg": "DIFFERS",
+        "only_committed.svg": "DIFFERS",
+        "only_fresh.svg": "DIFFERS",
+        "same.svg": "MATCH",
+    }
 
 
 def test_skip_control_marks_it_skipped_without_running_it(
@@ -77,11 +83,14 @@ def test_skip_control_marks_it_skipped_without_running_it(
     monkeypatch.setattr(reproduce, "SCRATCH", tmp_path / "reproduce")
     monkeypatch.setattr(reproduce, "run_control", explode)
     monkeypatch.setattr(reproduce, "check_figures", lambda scratch: {"one.svg": "MATCH"})
+    monkeypatch.setattr(reproduce, "check_exploratory", lambda scratch: "MATCH")
     monkeypatch.setattr(reproduce, "check_report", lambda scratch: "MATCH")
     assert reproduce.main(["--skip-control"]) == 0
     out = capsys.readouterr().out
-    assert "SKIPPED" in out
-    assert "detection_curve_v3.csv" in out
+    assert "SKIPPED  docs/data/detection_curve_v3.csv" in out
+    assert "SKIPPED  docs/data/exploratory_zero_signal_v3.csv" in out
+    for name in reproduce.private_data_files():
+        assert f"{reproduce.PRIVATE_SKIP} docs/data/{name}" in out
     assert out.strip().endswith("RESULT: REPRODUCED")
     assert not (tmp_path / "reproduce").exists()
 
@@ -99,7 +108,114 @@ def test_any_difference_gives_exit_code_one_and_keep_leaves_scratch(
 ) -> None:
     monkeypatch.setattr(reproduce, "SCRATCH", tmp_path / "reproduce")
     monkeypatch.setattr(reproduce, "check_figures", lambda scratch: {"one.svg": "DIFFERS"})
+    monkeypatch.setattr(reproduce, "check_exploratory", lambda scratch: "MATCH")
     monkeypatch.setattr(reproduce, "check_report", lambda scratch: "MATCH")
     assert reproduce.main(["--skip-control", "--keep"]) == 1
     assert capsys.readouterr().out.strip().endswith("RESULT: DIFFERS")
     assert (tmp_path / "reproduce").is_dir()
+
+
+def test_a_step_that_raises_gives_exit_code_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def explode(scratch: Path) -> str:
+        raise RuntimeError("page build failed")
+
+    monkeypatch.setattr(reproduce, "SCRATCH", tmp_path / "reproduce")
+    monkeypatch.setattr(reproduce, "check_figures", lambda scratch: {"one.svg": "MATCH"})
+    monkeypatch.setattr(reproduce, "check_exploratory", lambda scratch: "MATCH")
+    monkeypatch.setattr(reproduce, "check_report", explode)
+    assert reproduce.main(["--skip-control"]) == 1
+    captured = capsys.readouterr()
+    assert "DIFFERS  report page" in captured.out
+    assert "RuntimeError" in captured.err
+
+
+def test_a_figure_build_that_raises_is_reported_as_differing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def explode(scratch: Path) -> dict[str, str]:
+        raise ValueError("unexpected header")
+
+    monkeypatch.setattr(reproduce, "SCRATCH", tmp_path / "reproduce")
+    monkeypatch.setattr(reproduce, "check_figures", explode)
+    monkeypatch.setattr(reproduce, "check_exploratory", lambda scratch: "MATCH")
+    monkeypatch.setattr(reproduce, "check_report", lambda scratch: "MATCH")
+    assert reproduce.main(["--skip-control"]) == 1
+    assert capsys.readouterr().out.strip().endswith("RESULT: DIFFERS")
+
+
+def test_private_data_files_are_named_and_skipped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(reproduce, "SCRATCH", tmp_path / "reproduce")
+    monkeypatch.setattr(reproduce, "check_figures", lambda scratch: {})
+    monkeypatch.setattr(reproduce, "check_exploratory", lambda scratch: "MATCH")
+    monkeypatch.setattr(reproduce, "check_report", lambda scratch: "MATCH")
+    assert reproduce.main(["--skip-control"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    skipped = [line for line in lines if line.startswith("SKIPPED (built outside this repository)")]
+    assert sorted(line.split("docs/data/")[1] for line in skipped) == sorted(reproduce.private_data_files())
+    assert "eval_sample.csv" in reproduce.private_data_files()
+    assert "detection_curve_v3.csv" not in reproduce.private_data_files()
+    assert "exploratory_zero_signal_v3.csv" not in reproduce.private_data_files()
+
+
+def test_page_comparison_ignores_only_the_commit_and_python_version() -> None:
+    page = b"<p>Commit: <code>abc123def456</code>. Built with Python 3.14.0.</p><p>0.516</p>"
+    other = b"<p>Commit: <code>local build</code>. Built with Python 3.12.1.</p><p>0.516</p>"
+    changed = b"<p>Commit: <code>local build</code>. Built with Python 3.12.1.</p><p>0.517</p>"
+    assert reproduce.normalise_page(page) == reproduce.normalise_page(other)
+    assert reproduce.normalise_page(page) != reproduce.normalise_page(changed)
+
+
+def test_the_report_page_equals_the_committed_snapshot(tmp_path: Path) -> None:
+    assert reproduce.check_report(tmp_path) == "MATCH"
+
+
+def test_a_changed_page_differs_from_the_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    stale = tmp_path / "page_snapshot.html"
+    stale.write_bytes(reproduce.PAGE_SNAPSHOT.read_bytes().replace(b"0.499", b"0.498", 1))
+    monkeypatch.setattr(reproduce, "PAGE_SNAPSHOT", stale)
+    assert reproduce.check_report(tmp_path / "scratch") == "DIFFERS"
+
+
+def test_exploratory_step_compares_the_regenerated_summary_with_the_committed_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Fake:
+        SUMMARY_PATH = Path("unset")
+
+        def main(self, argv: list[str]) -> int:
+            assert argv == reproduce.EXPLORATORY_ARGS
+            self.SUMMARY_PATH.write_bytes(committed.read_bytes() + extra)
+            return 0
+
+    committed = tmp_path / "committed.csv"
+    committed.write_bytes(b"metric,value\nseeds,46.0000\n")
+    monkeypatch.setattr(reproduce, "COMMITTED_EXPLORATORY", committed)
+    monkeypatch.setattr(reproduce, "load_module", lambda name, path: Fake())
+    extra = b""
+    assert reproduce.check_exploratory(tmp_path / "scratch") == "MATCH"
+    extra = b"seeds,47.0000\n"
+    assert reproduce.check_exploratory(tmp_path / "scratch") == "DIFFERS"
+
+
+def test_without_skip_control_both_slow_steps_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    ran: list[str] = []
+    monkeypatch.setattr(reproduce, "SCRATCH", tmp_path / "reproduce")
+    monkeypatch.setattr(reproduce, "run_control", lambda scratch: ran.append("control") or "MATCH")
+    monkeypatch.setattr(reproduce, "check_exploratory", lambda scratch: ran.append("exploratory") or "DIFFERS")
+    monkeypatch.setattr(reproduce, "check_figures", lambda scratch: {})
+    monkeypatch.setattr(reproduce, "check_report", lambda scratch: "MATCH")
+    assert reproduce.main([]) == 1
+    assert ran == ["control", "exploratory"]
+    assert "DIFFERS  docs/data/exploratory_zero_signal_v3.csv" in capsys.readouterr().out
+
+
+def test_the_exploratory_step_uses_the_arguments_of_the_committed_file() -> None:
+    committed = (ROOT / "docs" / "data" / "exploratory_zero_signal_v3.csv").read_text(encoding="utf-8")
+    assert "seeds,300.0000" in committed and "first_seed,2000.0000" in committed
+    assert reproduce.EXPLORATORY_ARGS == ["--seeds", "300", "--start", "2000", "--write"]

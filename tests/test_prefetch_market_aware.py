@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
+
 from aer.data.cache import TTL_PRICES
 from aer.utils.constants import (
     PREFETCH_MARKET_HOURS_TTL_PRICES,
@@ -38,6 +40,14 @@ def test_data_domain_ttl_routes_through_market_aware(real_key_cache) -> None:
         f"market_aware SourceSpec TTL on weekend must equal market_aware_ttl({TTL_PRICES}) "
         f"= {expected}; got {effective}"
     )
+
+
+@pytest.mark.parametrize("market_hours", [True, False])
+def test_unknown_prices_domain_raises(market_hours: bool) -> None:
+    from aer.prefetch.market_aware import resolve_prices_ttl_for_domain  # noqa: PLC0415
+
+    with pytest.raises(ValueError, match="unknown prices domain 'typo'"):
+        resolve_prices_ttl_for_domain("typo", market_hours=market_hours)
 
 
 def test_prices_quote_short_ttl_in_market_hours(real_key_cache) -> None:

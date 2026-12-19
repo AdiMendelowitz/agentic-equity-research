@@ -103,8 +103,12 @@ HEADERS: dict[str, tuple[str, ...]] = {
 LLM_KEYS = ("provider", "model", "calls", "in_tokens", "out_tokens")
 
 
+class FigureDataError(ValueError):
+    """A data file is missing or does not have the shape the figures assume."""
+
+
 def fail(message: str) -> NoReturn:
-    raise SystemExit(f"build_figures: {message}")
+    raise FigureDataError(f"build_figures: {message}")
 
 
 def read_rows(name: str) -> list[dict[str, str]]:
@@ -144,7 +148,7 @@ def wilson(k: int, n: int, z: float = Z95) -> tuple[float, float]:
 
 
 def bin_midpoint(label: str) -> float | None:
-    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*[-:]\s*(\d+(?:\.\d+)?)\s*", label)
+    match = re.fullmatch(r"\s*(-?\d+(?:\.\d+)?)\s*[-:]\s*(-?\d+(?:\.\d+)?)\s*", label)
     return (float(match.group(1)) + float(match.group(2))) / 2 if match else None
 
 
@@ -154,10 +158,12 @@ def bin_key(label: str) -> float:
 
 
 def ordered_bins(labels: list[str]) -> list[str]:
+    if len(set(labels)) != len(labels):
+        fail(f"duplicate bin label in {','.join(labels)}")
     try:
         return sorted(labels, key=bin_key)
     except ValueError:
-        return list(labels)
+        fail(f"unparseable bin label in {','.join(labels)}")
 
 
 def sorted_by_bin(rows: list[dict[str, str]], column: str) -> list[dict[str, str]]:
@@ -735,4 +741,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except FigureDataError as error:
+        raise SystemExit(str(error)) from error

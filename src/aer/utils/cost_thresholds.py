@@ -193,10 +193,10 @@ for an ad-hoc ticker. Watchlist prefetch in the daily run is exempt and does not
 toward this cap.
 
 Trigger: once the session accumulates this many interactive fetches, the circuit-breaker
- activates and marks the affected brief section "data unavailable" rather than
+ activates and marks the affected brief section "data-unavailable" rather than
  silently rendering empty data as if it were a confident result. The breach is
  propagated into InvestmentBrief.data_freshness / degraded=True.
-Action: the user sees a "data unavailable" badge for the capped section; the scheduler
+Action: the user sees the "data-unavailable" marker for the capped section; the scheduler
  refills the warm cache on the next scheduled daily run, which is exempt from
  this cap. Do not raise this value without documenting the cost projection.
 

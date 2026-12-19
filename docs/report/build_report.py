@@ -38,24 +38,28 @@ SPEC_FILE = ROOT / "src" / "aer" / "evaluation" / "spec.py"
 DEFAULT_OUT = ROOT / "site"
 CONFIDENCE = 0.95
 CHANCE = 0.5
+PAIRED_ALPHA = 0.05
 GATE_VALUES = {"True": True, "False": False}
 
 FIGURES: tuple[tuple[str, str], ...] = (
     (
         "detection_curve.svg",
-        "Control version 2, model and oracle balanced accuracy against signal strength, with ceiling and 0.50 line",
+        "Control version 2, model and oracle balanced accuracy against signal strength with 95% normal intervals "
+        "(multiplier 1.96, where the table on this page uses t intervals), with ceiling and 0.50 line",
     ),
     (
         "detection_curve_v3.svg",
         "Control version 3, pre-registered, 46 seeds per signal strength, per-seed and mean balanced accuracy with "
-        "t intervals against signal strength, with the oracle line, the pre-registered margin band and the 0.50 line",
+        "90% t intervals (the side-by-side block on this page uses 95% t intervals) against signal strength, with "
+        "the oracle line, the pre-registered margin band and the 0.50 line",
     ),
     ("calibration.svg", "Hit rate by conviction bin with 95% Wilson intervals, against the 0.50 line"),
     ("recommendation_hit_rate.svg", "Hit rate by recommendation with 95% Wilson intervals"),
     (
         "ml_gate.svg",
-        "Share of rows on which the ML gate abstained, and the accuracy of the recorded LightGBM direction "
-        "on the predictions that resolved",
+        "Share of rows on which the ML gate abstained, and the accuracy of the recorded predictions that "
+        "resolved, which carry the LightGBM member's direction, or the selected model's for any recorded before "
+        "the two-model ensemble was added",
     ),
 )
 
@@ -128,9 +132,23 @@ class GateComparison:
     discordant: tuple[int, int]
 
 
+RECOMMENDATION_FILE = "eval_recommendation.csv"
+RECOMMENDATION_HEADER = ["recommendation", "n_rows", "n_resolved", "n_synth_correct"]
+RECOMMENDATION_LABELS = {"BUY", "SELL", "AVOID", "HOLD"}
+
+
 def read_csv(name: str) -> list[dict[str, str]]:
     with (DATA_DIR / name).open(encoding="utf-8", newline="") as handle:
-        return list(csv.DictReader(handle))
+        reader = csv.DictReader(handle)
+        rows = list(reader)
+        header = reader.fieldnames
+    if name == RECOMMENDATION_FILE:
+        if header != RECOMMENDATION_HEADER:
+            raise ValueError(f"unexpected header in {name}: expected {','.join(RECOMMENDATION_HEADER)}, found {header}")
+        labels = {r["recommendation"] for r in rows}
+        if labels != RECOMMENDATION_LABELS:
+            raise ValueError(f"unexpected recommendation labels in {name}: {','.join(sorted(labels))}")
+    return rows
 
 
 def sha256(path: Path) -> str:
@@ -326,7 +344,8 @@ def _gate_note(summaries: Sequence[SignalSummary]) -> str:
         f"{first.signal} and {comparison.discordant[1]} only at {last.signal} (exact McNemar test, two-sided "
         f"p = {comparison.paired_p_value:.3f}, added after the results were seen; Fisher's exact test, which "
         f"treats the seeds as independent and was reported first, gives p = {comparison.p_value:.3f}). "
-        "The paired comparison found no clear change in how often the gate passed.</p>"
+        f"The paired comparison found {'a' if comparison.paired_p_value < PAIRED_ALPHA else 'no'} clear change "
+        "in how often the gate passed.</p>"
     )
 
 
@@ -771,7 +790,10 @@ def figures_section() -> str:
 
 STAGES: tuple[str, ...] = ("Data", "Features", "Model and gate", "Evaluation", "Backtest", "Release")
 NO_STAGE_EVALUATION = "No published evaluation for this stage."
-BACKTEST_SENTENCE = "This figure counts rows per Sharpe bin. It states no return and no performance."
+BACKTEST_SENTENCE = (
+    "This figure counts rows per Sharpe-ratio bin from the private backtesting step. It is a performance "
+    "distribution; the public tree cannot rebuild it."
+)
 ISSUE_1_URL = "https://github.com/AdiMendelowitz/agentic-equity-research/issues/1"
 TIMELINE: tuple[tuple[str, str | None], ...] = (
     ("Control version 2 pilot run", "10 November 2026"),
@@ -780,7 +802,8 @@ TIMELINE: tuple[tuple[str, str | None], ...] = (
     ("Cross-validation correction, recorded as a deviation", "22 November 2026"),
 )
 LIFECYCLE_ALTS: dict[str, str] = {
-    "backtest_sharpe_distribution.svg": "Rows per backtest Sharpe-ratio bin, as counts only; no return or performance is shown",
+    "backtest_sharpe_distribution.svg": "Rows per backtest Sharpe-ratio bin, from the private backtesting step; a performance distribution that the "
+    "public tree cannot rebuild",
     "cv_geometry.svg": "Purged time-series cross-validation as laid out in the code: five training and validation "
     "folds, a purge gap and a holdout block",
     "hero_evidence.svg": "Three panels: recorded calls against two simple rules with Wilson intervals, the "
@@ -875,8 +898,9 @@ def _model_gate_result() -> str:
     resolved, correct = sum(int(r["n_ml_resolved"]) for r in rows), sum(int(r["n_ml_correct"]) for r in rows)
     interval = wilson_interval(correct, resolved)
     return (
-        f"<p>The ML gate abstained on {skipped:,} of {total:,} rows. The recorded LightGBM direction resolved on "
-        f"{resolved:,} rows and was correct on {correct:,} ({correct / resolved:.3f}, {CONFIDENCE:.0%} Wilson "
+        f"<p>The ML gate abstained on {skipped:,} of {total:,} rows. The recorded predictions, which carry the "
+        "LightGBM member's direction, or the selected model's for any recorded before the two-model ensemble was "
+        f"added, resolved on {resolved:,} rows and were correct on {correct:,} ({correct / resolved:.3f}, {CONFIDENCE:.0%} Wilson "
         f"interval {_range(interval.low, interval.high)}).</p>"
         f"<p>{LIMITS[2].removeprefix('<li>').removesuffix('</li>')}</p>"
     )
@@ -924,7 +948,7 @@ def _release_result() -> str:
 def _stage_result(stage: str) -> str:
     if stage == "Data":
         return (
-            f"<p>{NO_STAGE_EVALUATION}</p>{CORRECTION_17_NOV}"
+            f"<p>{NO_STAGE_EVALUATION}</p>"
             '<p class="source">The table of counting rules is in <a href="#cohort">the evaluation cohort '
             "section</a>.</p>"
         )

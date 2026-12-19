@@ -6,7 +6,7 @@ This card follows the spirit of Model Cards for Model Reporting (Mitchell et al.
 
 - **Models.** LightGBM and logistic regression (`models.py`), each behind a standard scaler. LightGBM uses 200 estimators, 31 leaves, minimum child samples 30, learning rate 0.05, column sample 0.8, row subsample 1.0 with bagging off and `is_unbalance=True`. Logistic regression uses `class_weight="balanced"`. The seed is 42 (`constants.py`).
 - **Features.** The columns in `FEATURE_COLS` (`constants.py`), built by `features.py`: 37 indicator and rolling-window columns such as RSI, MACD, Bollinger bands, moving averages, ATR, ADX and 52-week high and low distances. Two Ichimoku columns are excluded, one because it puts later closes on earlier rows and one because its row alignment was not verified.
-- **Label.** One when the five-day forward return exceeds the round-trip cost of 10 basis points, otherwise zero, on unadjusted closes with a guard for stock splits (`features.py`, `PREDICTION_HORIZON_DAYS = 5`, `ROUND_TRIP_COST_BPS = 10.0`).
+- **Label.** One when the five-day forward return exceeds the round-trip cost of 10 basis points, otherwise zero, on split-adjusted, dividend-unadjusted closes (`features.py`, `PREDICTION_HORIZON_DAYS = 5`, `ROUND_TRIP_COST_BPS = 10.0`).
 - **Validation.** Labelled rows are ordered in time as a cross-validation block, 10 dropped rows (`PURGE_GAP_BARS`) and a holdout block of 15% (`HOLDOUT_FRACTION`). Cross-validation uses `TimeSeriesSplit` with `N_CV_SPLITS = 5`, a gap of `PURGE_GAP_BARS` and `CV_TEST_SIZE_BARS = 55`. The holdout block is never used to fit anything and only scores a Brier diagnostic.
 - **Calibration.** A Platt sigmoid is fitted on the pooled out-of-fold LightGBM probabilities. Only the LightGBM member is calibrated. The ensemble probability is an F1-weighted soft vote of the LightGBM probability, calibrated when a calibrator was fitted, and the logistic probability.
 - **Gate.** The model with the higher mean cross-validation macro F1 is selected, with ties going to logistic regression. The gate passes unless that model's mean F1 is below `CV_F1_MEAN_MINIMUM` (0.52) or its F1 standard deviation exceeds `CV_F1_STD_HARD_LIMIT` (0.15). When it fails, the layer abstains. `selected_prediction` returns the member the gate checked, by the same rule, and the brief carries that prediction with the ensemble probability beside it. Selection and the gate use the same cross-validation folds, so the gate statistic may be optimistic for the selected model.
@@ -39,8 +39,9 @@ The LightGBM classifier sets `subsample=1.0` and leaves `subsample_freq` at 0, s
 - The control uses one synthetic signal family. It shows the harness can find that signal and does not show that real prices carry one.
 - In version 3 the model scores slightly above 0.50 on pure noise, within the pre-registered margin, and the cause is not identified.
 - Only the LightGBM member is Platt-calibrated.
-- Recorded calls are scored by direction at zero on adjusted closes, while the ML label is a five-day return above a 10 basis point cost on unadjusted closes.
+- Recorded calls are scored by direction at zero on adjusted closes, while the ML label is a five-day return above a 10 basis point cost on split-adjusted, dividend-unadjusted closes.
 - The 139 published ML predictions were recorded under earlier rules, which kept the LightGBM member's direction once the two-model ensemble was added and the selected model's direction before it.
+- The final models are fitted on the cross-validation block only, and the live prediction is made 97 bars after the last fitted row on the default three-year frame (756 bars), while the gate was measured across a gap of 10 bars. The validation therefore does not reflect that distance, and the effect on accuracy was not measured.
 - Briefs are scored against a five-day move, while the underlying thesis spans weeks to months.
 - Live mode is absent.
 

@@ -16,7 +16,9 @@ ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {".git", ".venv", "notes", "__pycache__", ".cache", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
 # gitignored output folders: skipped in a scan of the tree, scanned when one of them is named as the target
 SKIP_DIRS |= {"site", "artifacts", "logs", "eval_log", "build", "dist", ".scratch"}
-SKIP_FILES = {"CLAUDE.md", ".env"}  # gitignored internal files; never part of the public tree
+SKIP_FILES = {".env"}  # gitignored internal files; never part of the public tree
+# root markdown other than these is local and gitignored, so a scan of the tree skips it
+PUBLIC_ROOT_MD = {"README.md", "CHANGELOG.md"}
 PROSE_EXT = {
     ".md",
     ".txt",
@@ -42,6 +44,8 @@ RULES: dict[str, re.Pattern[str]] = {
         r"\b(PF-\d{2}|REQ-\d{1,3}|BL-\d{2}|IN-\d{2}|SC-\d|QW-[A-F]|WI-\d|B-ESC-\d|DATA-\d{2}|RISK-\d{2}|FACTOR-\d{2}"
         r"|[BHLM]\d{1,2}[ab]? fix|3[0-2][ab]?-0\d|M-\d{1,2}(?!\d))\b|_phase\d+|quickwins"
     ),
+    # parent-project references and review labels found by the 2026-12-14 prefetch audit
+    "private_reference": re.compile(r"\b(\d{2}[a-z] review|private source (project|repo(sitory)?))\b", re.IGNORECASE),
     "social_handle": re.compile(r"(?<![\w/])(u/|@)[A-Za-z0-9_]{3,}\b"),
     "email": re.compile(r"[\w.+-]+@[\w-]+\.[A-Za-z]{2,}"),
     "long_quote": re.compile(r"[\"“][^\"”\n]{120,}[\"”]"),
@@ -127,7 +131,10 @@ def main(argv: list[str]) -> int:
             else [
                 p
                 for p in t.rglob("*")
-                if p.is_file() and not (set(p.relative_to(t).parts) & SKIP_DIRS) and p.name not in SKIP_FILES
+                if p.is_file()
+                and not (set(p.relative_to(t).parts) & SKIP_DIRS)
+                and p.name not in SKIP_FILES
+                and not (p.parent == ROOT and p.suffix == ".md" and p.name not in PUBLIC_ROOT_MD)
             ]
         )
         for p in files:

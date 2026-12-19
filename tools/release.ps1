@@ -90,7 +90,7 @@ $files = @(Get-ChildItem -Path $export -Recurse -File -Force | ForEach-Object { 
 Write-Log (@("", "=== exported files: $($files.Count)") + $files)
 
 # 3. checks on the export, which is what a reader receives
-$internal = @($files | Where-Object { $_ -match '^(notes/|CLAUDE\.md$)' -or $_ -match '(^|/)\.fuse_hidden' -or $_ -match '\.(db|sqlite|pkl|joblib)$' })
+$internal = @($files | Where-Object { $_ -match '^(notes/|(?!(README|CHANGELOG)\.md$)[^/]+\.md$|\.(?!github/)[^/]+/)' -or $_ -match '(^|/)\.fuse_hidden' -or $_ -match '\.(db|sqlite|pkl|joblib)$' })
 if ($internal.Count -ne 0) { Stop-Release "internal or generated files in the export: $($internal -join ', ')" }
 foreach ($required in @("README.md", "LICENSE", "pyproject.toml", "uv.lock", ".github/workflows/ci.yml", ".github/workflows/pages.yml")) {
   if ($files -notcontains $required) { Stop-Release "required file missing from the export: $required" }

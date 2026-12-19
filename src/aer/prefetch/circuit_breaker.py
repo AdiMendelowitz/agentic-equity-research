@@ -2,9 +2,9 @@
 
 Provides:
 - InteractiveRateLimiter: per-session counter that blocks at MAX_INTERACTIVE_FETCHES_PER_SESSION.
- Instance-scoped - no process-global state (avoids the cross-caller bleed the 30a review flagged).
+ Instance-scoped - no process-global state, so one caller's count never reaches another's.
 - mark_section_unavailable(brief, section): sets brief.degraded=True and
- brief.data_freshness[section]="data unavailable" so consumers see an explicit unavailable
+ brief.data_freshness[section]="data-unavailable" so consumers see an explicit unavailable
  state rather than silently-empty confident data.
 - apply_interactive_cap(brief, session_fetch_count, cap, domain): functional helper used by
  tests - returns a modified brief with degraded marker when session_fetch_count > cap.
@@ -14,13 +14,17 @@ Design notes:
  Watchlist daily_runner prefetch is exempt and does NOT count against this cap.
 - Instance-scoped: each calling context constructs its own limiter instance so
  different UI sessions / test cases do not share state (no module-level counter).
-- The "data unavailable" sentinel populates the data_freshness/degraded field
+- The "data-unavailable" sentinel populates the data_freshness/degraded field
  that InvestmentBrief already carries - populates it on a cap breach.
 """
 
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from aer.models import InvestmentBrief
 
 _logger = logging.getLogger(__name__)
 
@@ -29,12 +33,12 @@ DATA_UNAVAILABLE_SENTINEL: str = "data-unavailable"
 
 
 def mark_section_unavailable(
-    brief: InvestmentBrief,  # type: ignore[name-defined]  # noqa: F821
+    brief: InvestmentBrief,
     section: str,
 ) -> None:
     """Mark a brief section as data-unavailable in-place.
 
-    Sets brief.degraded=True and brief.data_freshness[section]="data unavailable".
+    Sets brief.degraded=True and brief.data_freshness[section]="data-unavailable".
     Populates the InvestmentBrief.data_freshness/degraded fields so
     consumers render an explicit unavailable state, never silent-empty confident data.
 
@@ -56,17 +60,17 @@ def mark_section_unavailable(
 
 
 def apply_interactive_cap(
-    brief: InvestmentBrief,  # type: ignore[name-defined]  # noqa: F821
+    brief: InvestmentBrief,
     *,
     session_fetch_count: int,
     cap: int,
     domain: str,
-) -> InvestmentBrief:  # type: ignore[name-defined]  # noqa: F821
+) -> InvestmentBrief:
     """Functional circuit-breaker helper for tests and the interactive fetch path.
 
-    When session_fetch_count exceeds cap (inclusive breach), marks the named
+    When session_fetch_count exceeds cap (count > cap), marks the named
     domain section as data-unavailable on the brief (degraded=True,
-    data_freshness[domain]="data unavailable").
+    data_freshness[domain]="data-unavailable").
 
     Under cap: returns brief unchanged (degraded stays False).
 
@@ -100,8 +104,7 @@ class InteractiveRateLimiter:
     """Per-session counter that gates off-watchlist on-demand fetches.
 
     Instance-scoped: each calling context constructs its own instance so there is
-    no cross-caller state bleed (the 30a review's concern about module-level mutable
-    state is avoided by design).
+    no cross-caller state bleed, because no module-level mutable state exists.
 
     Usage
     -----
@@ -112,8 +115,8 @@ class InteractiveRateLimiter:
             mark_section_unavailable(brief, "prices")
 
     The count increments on every allow() call (whether or not the caller actually
-    fetches).  allow() returns False at the inclusive breach point (count >= cap),
-    ensuring exact boundary match with the boundary-test helper contract.
+    fetches).  allow() blocks the first call after cap calls have been allowed, so
+    with cap=3 calls 1 to 3 return True and call 4 returns False.
     """
 
     def __init__(self, cap: int | None = None) -> None:
@@ -123,7 +126,7 @@ class InteractiveRateLimiter:
         ----------
         cap:
             Per-session ceiling.  Defaults to MAX_INTERACTIVE_FETCHES_PER_SESSION
-            at construction time (never at module import time - CLAUDE.md).
+            at construction time (never at module import time).
         """
         if cap is None:
             from aer.utils.cost_thresholds import MAX_INTERACTIVE_FETCHES_PER_SESSION  # noqa: PLC0415
@@ -145,9 +148,10 @@ class InteractiveRateLimiter:
     def allow(self) -> bool:
         """Attempt one interactive fetch.
 
-        Returns True when count < cap (fetch allowed); False at the inclusive
-        breach (count >= cap, fetch blocked).  The internal counter increments
-        on every call regardless of whether the fetch proceeds.
+        Returns True for the first cap calls and False from call cap + 1 onward,
+        so the first blocked call is the one after cap calls have been allowed.
+        The internal counter increments on every call regardless of whether the
+        fetch proceeds.
         """
         self._count += 1
         if self._count > self._cap:
@@ -161,7 +165,7 @@ class InteractiveRateLimiter:
 
     def mark_unavailable(
         self,
-        brief: InvestmentBrief,  # type: ignore[name-defined]  # noqa: F821
+        brief: InvestmentBrief,
         section: str,
     ) -> None:
         """Convenience wrapper: mark section data-unavailable on the brief.

@@ -108,6 +108,7 @@ def _timeseries_split_keywords(source: str) -> list[dict[str, str]]:
 
 
 def test_purge_gap_geometry() -> None:
+    assert PREDICTION_HORIZON_DAYS == 5
     assert PURGE_GAP_BARS == 10
     assert PURGE_GAP_BARS >= 2 * PREDICTION_HORIZON_DAYS
 

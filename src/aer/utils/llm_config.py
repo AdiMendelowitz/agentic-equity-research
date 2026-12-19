@@ -44,7 +44,7 @@ from typing import Final, Literal
 ProviderName = Literal["openrouter", "nvidia_nim", "groq", "ollama", "anthropic"]
 
 # meta/llama-3.3-70b-instruct reached end of life on NIM on 2026-08-26 (HTTP 410). Chosen from the live
-# catalogue by scripts/dev/nim_smoke.py (nim_smoke_20260928-101608: valid JSON 2 of 2, 5.4-9.4 s); a small sample.
+# catalogue by an external smoke script (valid JSON 2 of 2, 5.4-9.4 s); a small sample.
 _NIM_CHAT_MODEL: Final[str] = "nvidia/nemotron-3-super-120b-a12b"
 
 # plan_llm_route_2026-09-28 item 1: nemotron on NIM answered in 5-9 s on a short prompt (nim_smoke) but hit the

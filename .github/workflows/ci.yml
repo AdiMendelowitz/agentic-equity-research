@@ -17,7 +17,7 @@ jobs:
         uses: gitleaks/gitleaks-action@v3
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}", GITLEAKS_ENABLE_COMMENTS: "false" }
       - name: internal files are not tracked
-        run: test -z "$(git ls-files notes CLAUDE.md)"
+        run: test -z "$(git ls-files -- notes ':(glob)*.md' ':(glob).*/**' ':(exclude)README.md' ':(exclude)CHANGELOG.md' ':(exclude).github/**')"
       - name: commit authors use the noreply identity
         run: |
           bad=$(git log --format='%ae' | grep -v 'users.noreply.github.com' || true)
@@ -59,4 +59,14 @@ jobs:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
       - run: uv export --locked --no-emit-project --all-extras --format requirements-txt --output-file audit-requirements.txt
-      - run: uvx pip-audit==2.10.1 --disable-pip --no-deps -r audit-requirements.txt
+      - run: |
+          set --
+          # PYSEC-2026-4403 orjson 3.13.0 via langgraph: no fixed release, never imported, tracing off; expires 2027-02-28
+          set -- "$@" --ignore-vuln PYSEC-2026-4403
+          # PYSEC-2026-4404 orjson 3.13.0 via langgraph: no fixed release, never imported, tracing off; expires 2027-02-28
+          set -- "$@" --ignore-vuln PYSEC-2026-4404
+          # PYSEC-2026-4405 orjson 3.13.0 via langgraph: no fixed release, never imported, tracing off; expires 2027-02-28
+          set -- "$@" --ignore-vuln PYSEC-2026-4405
+          # PYSEC-2026-4406 orjson 3.13.0 via langgraph: no fixed release, never imported, tracing off; expires 2027-02-28
+          set -- "$@" --ignore-vuln PYSEC-2026-4406
+          uvx pip-audit==2.10.1 --disable-pip --no-deps -r audit-requirements.txt "$@"

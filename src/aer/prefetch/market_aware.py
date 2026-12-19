@@ -3,7 +3,7 @@
 Provides the single source of truth for:
 - is_market_hours(now=None): NYSE weekday 09:30-16:00 ET predicate (now-injectable)
 - resolve_market_aware_ttl(base_ttl, *, market_aware, _now=None): routes market_aware specs
- through market_aware_ttl (parity with brief_cache:194 in src/utils/cache.py)
+ through market_aware_ttl (parity with brief_cache in src/aer/utils/cache.py)
 - resolve_prices_ttl_for_domain(domain, *, market_hours): short TTL for prices/quote during
  market hours; falls back to standard TTL constants when outside market hours
 - effective_ttl(spec, *, now=None): full TTL resolver used by the driver — market-hours
@@ -13,7 +13,7 @@ Provides the single source of truth for:
 - should_repull_prices(*, written_date, market_hours): lower-level helper used by tests
  (written_date is an ISO date string; re-pull is True for a same-day write + market hours)
 
-All time defaults are computed inside functions — never at import time (CLAUDE.md).
+All time defaults are computed inside functions, never at import time.
 No direct aer.data.cache import: uses aer.utils.cache facade throughout.
 """
 
@@ -21,11 +21,15 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime
+from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
+
+if TYPE_CHECKING:
+    from aer.prefetch.manifest import SourceSpec
 
 _logger = logging.getLogger(__name__)
 
-# NYSE timezone — same constant used in simulator/daily_runner.py
+# NYSE timezone, shared by every market-hours check in this module
 _NY = ZoneInfo("America/New_York")
 
 # Cache key prefix substrings that identify the freshness-critical prices/quote specs
@@ -50,8 +54,7 @@ def is_market_hours(now: datetime | None = None) -> bool:
     `now` is injectable for tests; production callers omit it and receive
     the real current time — computed here, never at module import.
 
-    Matches _is_market_hours() in simulator/daily_runner.py exactly;
-    daily_runner delegates to this function so there is one ET predicate.
+    This is the one ET market-hours predicate for the prefetch layer.
     """
     _now = now if now is not None else datetime.now(_NY)
     if _now.tzinfo is None:
@@ -73,7 +76,7 @@ def resolve_market_aware_ttl(
 ) -> int:
     """Route `base_ttl` through market_aware_ttl when `market_aware` is True.
 
-    Parity with brief_cache at src/utils/cache.py:194 which wraps TTL_BRIEF
+    Parity with brief_cache in src/aer/utils/cache.py, which wraps TTL_BRIEF
     through market_aware_ttl; data/agent specs lacked this wrapper before.
 
     When `market_aware` is False, returns `base_ttl` unchanged (additive —
@@ -98,7 +101,7 @@ def resolve_prices_ttl_for_domain(domain: str, *, market_hours: bool) -> int:
         or TTL_PRICES otherwise.
         ``"quote"`` returns PREFETCH_MARKET_HOURS_TTL_QUOTE during market hours
         or TTL_QUOTE otherwise.
-        Any other value returns TTL_PRICES as a safe default.
+        Any other value raises ValueError.
     market_hours:
         Pass the result of is_market_hours() or True/False in tests.
     """
@@ -112,8 +115,7 @@ def resolve_prices_ttl_for_domain(domain: str, *, market_hours: bool) -> int:
         return PREFETCH_MARKET_HOURS_TTL_PRICES if market_hours else TTL_PRICES
     if domain == "quote":
         return PREFETCH_MARKET_HOURS_TTL_QUOTE if market_hours else TTL_QUOTE
-    # Fallback for any other domain — return standard prices TTL
-    return TTL_PRICES
+    raise ValueError(f"unknown prices domain {domain!r}; expected 'prices' or 'quote'")
 
 
 def should_repull_prices(*, written_date: str, market_hours: bool) -> bool:
@@ -130,14 +132,14 @@ def should_repull_prices(*, written_date: str, market_hours: bool) -> bool:
     """
     if not market_hours:
         return False
-    from datetime import date  # noqa: PLC0415 — computed inside function (CLAUDE.md)
+    from datetime import date  # noqa: PLC0415 - computed inside function
 
     today = date.today().isoformat()
     return written_date == today
 
 
 def effective_ttl(
-    spec: SourceSpec,  # type: ignore[name-defined]  # noqa: F821
+    spec: SourceSpec,
     *,
     now: datetime | None = None,
 ) -> int:
@@ -170,7 +172,7 @@ def effective_ttl(
 
 
 def should_repull_same_day(
-    spec: SourceSpec,  # type: ignore[name-defined]  # noqa: F821
+    spec: SourceSpec,
     *,
     now: datetime | None = None,
     as_of_date: date | None = None,
@@ -182,7 +184,7 @@ def should_repull_same_day(
     prices:ohlcv_raw) during market hours, AND only when ``as_of_date`` matches
     today (or when ``as_of_date`` is None, i.e. the default today-derived run). Passing
     a historical ``as_of_date`` (e.g. for idempotency tests with a fixed past date)
-    suppresses re-pull even during market hours, preserving the 30a two-pass zero-call
+    suppresses re-pull even during market hours, preserving the two-pass zero-call
     proof for off-hours / historical runs.
 
     All other specs return False — cache-first behaviour is fully preserved.

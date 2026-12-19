@@ -120,8 +120,66 @@ def test_sharpe_bins_are_numerically_ascending() -> None:
 
 def test_ordered_bins_sorts_numerically_not_lexically() -> None:
     assert build_figures.ordered_bins(["-0.5", "-1.0", "-1.5", "0.0"]) == ["-1.5", "-1.0", "-0.5", "0.0"]
-    assert build_figures.ordered_bins(["0.1-0.3", "-0.5--0.1"]) != []
-    assert build_figures.ordered_bins(["b", "a"]) == ["b", "a"]
+    assert build_figures.ordered_bins(["0.1-0.3", "-0.5--0.1"]) == ["-0.5--0.1", "0.1-0.3"]
+    assert build_figures.bin_midpoint("-0.5--0.1") == pytest.approx(-0.3)
+
+
+def test_ordered_bins_refuse_an_unparseable_or_duplicate_label() -> None:
+    with pytest.raises(build_figures.FigureDataError, match="unparseable bin label"):
+        build_figures.ordered_bins(["b", "a"])
+    with pytest.raises(build_figures.FigureDataError, match="duplicate bin label"):
+        build_figures.ordered_bins(["0.5", "1.0", "0.5"])
+    with pytest.raises(build_figures.FigureDataError, match="duplicate bin label"):
+        build_figures.sorted_by_bin([{"b": "0.5", "n": "1"}, {"b": "0.5", "n": "2"}], "b")
+
+
+def test_a_data_error_is_a_value_error_not_a_system_exit() -> None:
+    assert issubclass(build_figures.FigureDataError, ValueError)
+    with pytest.raises(ValueError, match="build_figures: boom"):
+        build_figures.fail("boom")
+
+
+def _own_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    for source in (ROOT / "docs" / "data").iterdir():
+        if source.is_file():
+            (tmp_path / source.name).write_bytes(source.read_bytes())
+    monkeypatch.setattr(build_figures, "DATA_DIR", tmp_path)
+    return tmp_path
+
+
+def test_read_rows_rejects_an_unexpected_header(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = _own_data(tmp_path, monkeypatch)
+    text = (data / "eval_calibration.csv").read_text(encoding="utf-8")
+    (data / "eval_calibration.csv").write_text(text.replace("n_correct", "n_right", 1), encoding="utf-8")
+    with pytest.raises(build_figures.FigureDataError, match="unexpected header in eval_calibration.csv"):
+        build_figures.read_rows("eval_calibration.csv")
+
+
+def test_rule_baselines_reject_resolved_hold_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = _own_data(tmp_path, monkeypatch)
+    lines = (data / "eval_recommendation.csv").read_text(encoding="utf-8").splitlines()
+    changed = [line.replace(",0,0", ",3,1") if line.startswith("HOLD,") else line for line in lines]
+    assert changed != lines
+    (data / "eval_recommendation.csv").write_text("\n".join(changed) + "\n", encoding="utf-8")
+    with pytest.raises(build_figures.FigureDataError, match="HOLD rows are resolved"):
+        build_figures.rule_baselines()
+
+
+def test_v3_points_need_two_scored_seeds_at_every_signal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = _own_data(tmp_path, monkeypatch)
+    lines = (data / "detection_curve_v3.csv").read_text(encoding="utf-8").splitlines()
+    seen: set[str] = set()
+    kept = [lines[0]]
+    for line in lines[1:]:
+        signal = line.split(",")[0]
+        if signal == lines[1].split(",")[0] and signal in seen:
+            continue
+        seen.add(signal)
+        kept.append(line)
+    assert len(kept) < len(lines)
+    (data / "detection_curve_v3.csv").write_text("\n".join(kept) + "\n", encoding="utf-8")
+    with pytest.raises(build_figures.FigureDataError, match="fewer than two scored seeds"):
+        build_figures.v3_points()
 
 
 GAP_8_FIGURES = ("backtest_sharpe_distribution.svg", "run_reliability.svg", "llm_usage.svg")

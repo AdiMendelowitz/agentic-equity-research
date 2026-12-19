@@ -48,7 +48,7 @@ def record_completeness(run_id: str, rows: list[dict[str, Any]]) -> None:
     Each row is expected to carry at minimum:
         ticker:  str | None  - watchlist ticker, or None for global specs
         source:  str         - SourceSpec.name
-        domain:  str         - cache domain (data/agent/news/lseg)
+        domain:  str         - any SourceSpec.domain value
         status:  str         - one of VALID_STATUSES
 
     The writer adds run_id and timestamp to every row before appending.

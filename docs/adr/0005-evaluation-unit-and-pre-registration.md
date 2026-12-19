@@ -30,3 +30,6 @@ The detection control, version 3, is pre-registered. Its specification is `docs/
 - `tests/test_control_v3.py` (`test_holm_hand_values`, `test_equivalence_true_when_centred_on_chance`, `test_markdown_matches_prereg_constants`, `test_seeds_raise_when_unset_and_are_disjoint_when_set`)
 - `tests/test_readme_figures.py` (`test_rule_baselines_follow_from_the_recommendation_counts`, `test_readme_quotes_the_counts_the_hero_figure_draws`)
 - `tests/test_evaluation_spec.py`
+- `tests/test_evaluation.py` (`test_same_brief_twice_on_one_day_keeps_the_first_row`, `test_skipped_rerun_is_logged_with_a_running_count`, `test_record_refuses_saturday_and_sunday_and_stores_nothing`, `test_friday_evening_write_is_keyed_on_friday_even_when_utc_is_saturday`)
+
+Note, 2026-12-11: since 0.2.0 the unit is enforced at write time by the unique index on ticker and brief date, and the store carries a run identifier. Since this note the brief date is the New York date of an NYSE session and a write on a non-session is refused.

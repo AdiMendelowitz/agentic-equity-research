@@ -28,3 +28,6 @@ Labels look five bars ahead, so neighbouring rows share information. A random sp
 - `tests/ml/test_leakage.py` (`test_label_is_forward_return_at_horizon`, `test_features_do_not_depend_on_future_bars`, `test_purge_gap_geometry`)
 - `tests/test_models_fixes.py` (`test_split_leaves_purge_gap_and_holdout_is_the_last_fifteen_percent`, `test_no_holdout_or_gap_row_is_used_for_fitting`, `test_calibrator_is_fitted_on_out_of_fold_probabilities`)
 - `tests/test_ml.py` (`test_high_std_returns_skipped`)
+- `tests/test_models_fixes.py` (`test_gate_skips_on_a_high_fold_standard_deviation_alone`, `test_gate_skips_on_a_low_fold_mean_alone`, `test_changing_gap_and_holdout_rows_changes_nothing_that_is_fitted`)
+
+Note, 2026-12-11: `test_high_std_returns_skipped` uses fold scores with mean 0.42, so the mean branch alone skips there. The standard-deviation branch is tested by the first of the two new gate tests (mean 0.64, standard deviation 0.196) and the mean branch by the second (0.50 in every fold).

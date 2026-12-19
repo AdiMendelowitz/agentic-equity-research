@@ -70,29 +70,35 @@ def test_no_nan_in_features():
 
 
 def test_label_uses_trading_days():
+    """The bar before Memorial Day 2023 looks five NYSE sessions ahead (5 June), not five rows ahead (2 June)."""
     from aer.ml.features import build_feature_matrix
-    from aer.utils.trading_calendar import trading_days_between
 
     df = _synthetic_df(800)
+    before_holiday, five_sessions, five_rows = "2023-05-26", "2023-06-05", "2023-06-02"
+    assert pd.Timestamp("2023-05-29") in df.index, "the fixture must hold a bar on the holiday"
+    df.loc[before_holiday, "Close"] = 100.0
+    df.loc[five_sessions, "Close"] = 105.0
+    df.loc[five_rows, "Close"] = 95.0
     with patch("aer.ml.features.get_price_history_raw", return_value=df):
         feature_df = build_feature_matrix("AAPL")
-    labeled = feature_df.dropna(subset=["label"])
-    dates = labeled.index.tolist()
-    if len(dates) > 1:
-        gap = trading_days_between(dates[0].date(), dates[1].date())
-        assert gap == 1
+    assert feature_df.loc[before_holiday, "label"] == 1.0
 
 
 def test_cost_adjusted_label():
+    """A forward return above zero and below the round-trip cost is labelled 0; one above the cost is labelled 1."""
     from aer.ml.constants import ROUND_TRIP_COST_BPS
     from aer.ml.features import build_feature_matrix
 
+    cost = ROUND_TRIP_COST_BPS / 10_000
     df = _synthetic_df(800)
-    ROUND_TRIP_COST_BPS / 10_000
+    inside_cost, above_cost = "2023-03-01", "2023-03-02"
+    for day, gain in ((inside_cost, cost / 2), (above_cost, cost * 2)):
+        start = df.index.get_loc(pd.Timestamp(day))
+        df.iloc[start + 5, df.columns.get_loc("Close")] = df["Close"].iloc[start] * (1 + gain)
     with patch("aer.ml.features.get_price_history_raw", return_value=df):
         feature_df = build_feature_matrix("AAPL")
-    labeled = feature_df.dropna(subset=["label"])
-    assert set(labeled["label"].unique()).issubset({0, 1})
+    assert feature_df.loc[inside_cost, "label"] == 0.0
+    assert feature_df.loc[above_cost, "label"] == 1.0
 
 
 def test_forbidden_ohlcv_columns_absent():
@@ -174,17 +180,19 @@ def test_high_std_returns_skipped():
 
 
 def test_model_persisted_to_disk(tmp_path):
-    import aer.ml.constants as c
     from aer.ml.features import build_feature_matrix
     from aer.ml.models import train_and_predict
 
     df = _synthetic_df(900)
-    with patch("aer.ml.features.get_price_history_raw", return_value=df), patch.object(c, "MODEL_DIR", tmp_path):
+    with (
+        patch("aer.ml.features.get_price_history_raw", return_value=df),
+        patch("aer.ml.models.MODEL_DIR", tmp_path),
+        patch("aer.ml.models._cross_validate", _with_fixed_f1([0.55, 0.56, 0.54, 0.57, 0.55])),
+    ):
         feature_df = build_feature_matrix("AAPL")
         result = train_and_predict(feature_df, "AAPL")
-    if result and not result[0].prediction_skipped:
-        joblib_files = list(tmp_path.glob("*.joblib"))
-        assert len(joblib_files) >= 1, "Model was not persisted to disk"
+    assert result is not None and not result[0].prediction_skipped
+    assert len(list(tmp_path.glob("AAPL_*.joblib"))) == 1, "Model was not persisted to disk"
 
 
 def test_atomic_write_no_corruption(tmp_path):
@@ -221,24 +229,29 @@ def test_brier_score_stored():
     df = _synthetic_df(900)
     with patch("aer.ml.features.get_price_history_raw", return_value=df):
         feature_df = build_feature_matrix("AAPL")
-    result = train_and_predict(feature_df, "AAPL")
-    if result and not result[0].prediction_skipped:
-        assert result[0].brier_score_raw is not None
-        assert 0.0 <= result[0].brier_score_raw <= 1.0
+    with patch("aer.ml.models._cross_validate", _with_fixed_f1([0.55, 0.56, 0.54, 0.57, 0.55])):
+        result = train_and_predict(feature_df, "AAPL")
+    assert result is not None and not result[0].prediction_skipped
+    selected = result[0] if result[0].brier_score_raw is not None else result[1]
+    assert selected.brier_score_raw is not None
+    assert 0.0 <= selected.brier_score_raw <= 1.0
 
 
 def test_brier_score_is_out_of_fold():
     """The stored Brier score is pooled out of fold; no fitted-on-all-of-CV model scores its own training rows."""
     from aer.ml.features import build_feature_matrix
-    from aer.ml.models import train_and_predict
+    from aer.ml.models import fit_ensemble, selected_prediction, train_and_predict
 
     df = _synthetic_df(900)
     with patch("aer.ml.features.get_price_history_raw", return_value=df):
         feature_df = build_feature_matrix("AAPL")
 
-    result = train_and_predict(feature_df, "AAPL")
-    if result and not result[0].prediction_skipped:
-        assert result[0].brier_score_raw is not None
+    with patch("aer.ml.models._cross_validate", _with_fixed_f1([0.55, 0.56, 0.54, 0.57, 0.55])):
+        result = train_and_predict(feature_df, "AAPL")
+        ens = fit_ensemble(feature_df)
+    assert result is not None and not result[0].prediction_skipped
+    assert ens is not None and ens.oof_brier is not None
+    assert selected_prediction(*result).brier_score_raw == ens.oof_brier
 
 
 # ---------------------------------------------------------------------------
