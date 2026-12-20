@@ -253,3 +253,40 @@ def test_a_broken_traceability_row_fails_the_run(
     monkeypatch.setattr(reproduce, "check_traceability", lambda: {"traceability of docs/img/x.svg": "DIFFERS"})
     assert reproduce.main(["--skip-control"]) == 1
     assert "DIFFERS  traceability of docs/img/x.svg" in capsys.readouterr().out
+
+
+def test_an_svg_on_disk_with_no_traceability_row_differs(tmp_path: Path) -> None:
+    import json
+    import shutil
+
+    img = tmp_path / "img"
+    shutil.copytree(reproduce.COMMITTED_IMG, img)
+    rows = json.loads(reproduce.TRACE_FILE.read_text(encoding="utf-8"))
+    assert set(reproduce.check_traceability(reproduce.TRACE_FILE, img).values()) == {"MATCH"}
+    (img / "extra_figure.svg").write_bytes(b"<svg/>")
+    result = reproduce.check_traceability(reproduce.TRACE_FILE, img)
+    assert result["traceability of docs/img/extra_figure.svg"] == "DIFFERS"
+    assert [k for k, v in result.items() if v == "DIFFERS"] == ["traceability of docs/img/extra_figure.svg"]
+    assert not any(r["figure"] == "docs/img/extra_figure.svg" for r in rows)
+
+
+def test_a_figure_name_on_one_side_only_fails_the_run_in_either_direction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fresh, committed = tmp_path / "fresh", tmp_path / "committed"
+    fresh.mkdir()
+    committed.mkdir()
+    _write(fresh / "both.svg", b"<svg/>")
+    _write(committed / "both.svg", b"<svg/>")
+    assert set(reproduce.compare_svg_dirs(fresh, committed).values()) == {"MATCH"}
+    for side, name in ((fresh, "new_in_build.svg"), (committed, "gone_from_build.svg")):
+        _write(side / name, b"<svg/>")
+        result = reproduce.compare_svg_dirs(fresh, committed)
+        assert result[name] == "DIFFERS"
+        monkeypatch.setattr(reproduce, "SCRATCH", tmp_path / "reproduce")
+        monkeypatch.setattr(reproduce, "check_figures", lambda scratch: reproduce.compare_svg_dirs(fresh, committed))
+        monkeypatch.setattr(reproduce, "check_exploratory", lambda scratch: "MATCH")
+        monkeypatch.setattr(reproduce, "check_report", lambda scratch: "MATCH")
+        assert reproduce.main(["--skip-control"]) == 1
+        assert f"DIFFERS  docs/img/{name}" in capsys.readouterr().out
+        (side / name).unlink()

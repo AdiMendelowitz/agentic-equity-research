@@ -2,6 +2,21 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.4.1 (20 December 2026)
+
+Added
+- A table of the contract rows with no figure for the out-of-sample fold, in the report and the model card: row 3, the method rows 5 and 13 to 15 with a pointer to where each is evidenced, row 12 (not run) and the leave-one-block-out part of row 2d (not estimable with one block).
+- A test that reads the row ids from the contract's row table and requires each to be rendered as an evaluation row or listed in that table.
+- A note beside row 10 saying that the base rate of the Brier skill is the up-share of the rows with a gate output, with the count read from `docs/data`.
+- A row in the deviations table for the unpublished relation between the rows with a gate output and the scored rows.
+- Two reproduction tests: an SVG on disk with no traceability row differs, and a figure name present on one side only fails the run in either direction.
+- The exact fresh-clone command and its expected last line in the README, and a short box stating what the evaluation supports.
+- Tests that read the README's development-sample literals and the changelog's file names, contract digest and sizing figures from `docs/data` and the contract.
+- A test that an exchange-holiday call is refused by the evaluation store and that the five-session label skips the holiday.
+Changed
+- The prefetch manifest test for the news key compares with the UTC date the news fetcher stamps, so it holds between local and UTC midnight.
+- Version 0.4.1 in `pyproject.toml` and `CITATION.cff`.
+
 ## 0.4.0 (20 December 2026)
 
 Added

@@ -11,7 +11,7 @@ Test coverage:
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
@@ -37,9 +37,11 @@ _EXPECTED_BUSINESS_AREAS = {
 
 _VALID_CACHE_DOMAINS = {"data", "agent", "brief", "news", "lseg"}
 
-# Concrete date string matching what real fetchers write via date.today().
+# Concrete date strings matching what the real fetchers write: the news fetcher stamps the UTC date, the others the
+# local one, and the two differ for the hours between local and UTC midnight.
 _TEST_TICKER = "AAPL"
 _TEST_DATE_STR = date.today().isoformat()
+_TEST_NEWS_DATE_STR = datetime.now(tz=UTC).date().isoformat()
 
 # Per-spec call args: spec.name → kwargs to pass to spec.fetch_fn.
 # None → skip contract test (requires live HTTP or mock patches not wired in real_key_cache).
@@ -101,7 +103,7 @@ _TEMPLATE_FORMAT_ARGS: dict[str, dict[str, Any]] = {
     "sentiment": {"ticker": _TEST_TICKER},
     "sentiment:stocktwits": {"ticker": _TEST_TICKER, "limit": 30},
     "sentiment:cboe_pc_ratio": {},
-    "news": {"ticker": _TEST_TICKER, "date_str": _TEST_DATE_STR},
+    "news": {"ticker": _TEST_TICKER, "date_str": _TEST_NEWS_DATE_STR},
     "news:finviz": {"ticker": _TEST_TICKER, "limit": 15},
     "news:yahoo": {"ticker": _TEST_TICKER, "limit": 10},
     "cot": {},

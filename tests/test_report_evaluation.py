@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import html
 import importlib.util
 import re
 import sys
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "docs" / "data"
 SNAPSHOT = ROOT / "docs" / "report" / "page_snapshot.html"
 PLOTLY_JS = ROOT / "docs" / "report" / "plotly.min.js"
+CONTRACT = ROOT / "docs" / "prereg" / "eval-contract-v1.md"
 PLOTLY_JS_SHA256 = "3b6e15d45dbb7fca5bd2094291e961ddc5472cd887009e6009a56dab668d721f"
 FORBIDDEN_WORDS = re.compile(r"\b(passed|failed|significant|outperform\w*)\b", re.IGNORECASE)
 
@@ -83,6 +85,77 @@ def test_every_contract_row_id_is_rendered() -> None:
     assert table is not None
     rendered = set(re.findall(r"<tr><td>([^<]+)</td>", table.group(0)))
     assert rendered == {r["row"] for r in _csv("eval_contract_rows.csv")}
+
+
+def _contract_row_ids() -> set[str]:
+    text = CONTRACT.read_text(encoding="utf-8")
+    table = text[text.index("## 3. Rows") : text.index("## 4. ")]
+    return set(re.findall(r"^\| (\w+) \|", table, re.M)) - {"row"}
+
+
+def _unfigured_table() -> list[list[str]]:
+    table = re.search(r'<table id="unfigured-rows">.*?</table>', _section(), re.S)
+    assert table is not None
+    rows = re.findall(r"<tr><td>(.*?)</td></tr>", table.group(0), re.S)
+    return [[html.unescape(re.sub(r"</?code>", "", cell)) for cell in row.split("</td><td>")] for row in rows]
+
+
+def test_every_contract_row_is_rendered_or_listed_as_having_no_figure() -> None:
+    ids = _contract_row_ids()
+    assert {"1", "5", "12", "15"} <= ids
+    rendered = {r["row"] for r in _csv("eval_contract_rows.csv")}
+    listed = {row[0] for row in _unfigured_table()}
+    assert ids <= rendered | listed
+    assert listed <= ids
+    assert listed & rendered == {"2d"}
+    assert listed - rendered == {"3", "5", "12", "13", "14", "15"}
+
+
+def test_unfigured_rows_quote_the_contract_and_point_at_files_that_exist() -> None:
+    contract = CONTRACT.read_text(encoding="utf-8")
+    for row_id, listed, reason, evidence in _unfigured_table():
+        assert listed in contract, row_id
+        assert reason and evidence
+        for path, _, test_name in re.findall(r"((?:src|tests|docs)/[\w/.-]+\.\w+)(::(\w+))?", evidence):
+            assert (ROOT / path).is_file(), (row_id, path)
+            if test_name:
+                assert f"def {test_name}(" in (ROOT / path).read_text(encoding="utf-8"), (row_id, test_name)
+    reasons = {row[0]: row[2] for row in _unfigured_table()}
+    assert "not run: the store holds no prompt or response text" in reasons["12"]
+    assert "not in the public files" in reasons["3"].lower()
+    assert reasons["5"] == reasons["13"] == reasons["14"] == reasons["15"]
+    assert "one block" in reasons["2d"]
+
+
+def test_model_card_lists_the_same_rows_with_no_figure() -> None:
+    card = (ROOT / "docs" / "cards" / "model-card.md").read_text(encoding="utf-8")
+    block = card[card.index("**Contract rows with no figure for this fold.**") : card.index("**Timeline (UTC).**")]
+    listed = re.findall(r"^\| (\w+) \|", block, re.M)
+    assert [i for i in listed if i != "Row"] == [row[0] for row in _unfigured_table()]
+
+
+def test_row_10_note_names_the_base_rate_behind_the_published_brier_skill() -> None:
+    rows = [r for r in _csv("eval_contract_rows.csv") if r["row"] == "10"]
+    by_metric = {r["metric"]: r for r in rows}
+    n = int(by_metric["Brier score"]["n"])
+    ups = sum(round(int(r["n"]) * float(r["estimate"])) for r in rows if r["metric"].startswith("reliability bin"))
+    base = ups / n
+    skill = float(by_metric["Brier skill against the base rate"]["estimate"])
+    assert skill == pytest.approx(1 - float(by_metric["Brier score"]["estimate"]) / (base * (1 - base)), abs=1e-8)
+    section = _section()
+    rows_end = section.index("</table>", section.index('id="evaluation-rows"'))
+    note = section[rows_end : section.index('id="unfigured-rows"')]
+    assert f"{ups} of {n}" in note and f"{skill:.4f}" in note
+    card = (ROOT / "docs" / "cards" / "model-card.md").read_text(encoding="utf-8")
+    assert f"{ups} of {n}" in card[card.index("**Out-of-sample fold.**") : card.index("**Timeline (UTC).**")]
+
+
+def test_gate_rows_are_listed_as_a_verification_limit_against_the_scored_rows() -> None:
+    limits = [d for d, kind, _ in build_report.DEVIATIONS if kind == "verification limit"]
+    gate_rows = _csv("eval_contract_rows.csv")
+    n_gate = next(r["n"] for r in gate_rows if r["metric"] == "Brier score")
+    n_scored = next(r["n"] for r in gate_rows if r["row"] == "4" and r["metric"] == "scored")
+    assert any(f"{n_gate} rows with a gate output" in d and f"{n_scored} scored rows" in d for d in limits)
 
 
 def test_denominator_flow_holds_only_published_counts() -> None:

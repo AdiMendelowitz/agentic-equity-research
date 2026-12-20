@@ -2,6 +2,7 @@ name: ci
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
 permissions:
@@ -50,6 +51,9 @@ jobs:
         run: uv run python tools/mypy_ratchet.py
       - run: uv run pytest --collect-only -q
       - run: uv run pytest -m "not live" -q
+      - name: reproduce the report and figures from the committed data (one Python version)
+        if: matrix.python == '3.14'
+        run: uv run --frozen python docs/report/reproduce.py --skip-control
       - name: offline demo smoke (blocking)
         run: env -u ANTHROPIC_API_KEY -u OPENROUTER_API_KEY -u GROQ_API_KEY -u NVIDIA_NIM_API_KEY uv run aer-demo --tickers 2 --days 300
   audit:

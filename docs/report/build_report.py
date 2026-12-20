@@ -15,6 +15,7 @@ import json
 import math
 import os
 import platform
+import re
 import shutil
 import statistics
 import sys
@@ -865,6 +866,61 @@ DEVIATIONS: tuple[tuple[str, str, str], ...] = (
         "verification limit",
         "Those steps of the flow cannot be checked against the published files.",
     ),
+    (
+        "The relation of the 18 rows with a gate output to the 196 scored rows is not in the public files.",
+        "verification limit",
+        "The gate figures of rows 9 to 11 describe those 18 rows alone, and whether each is also one of the 196 cannot "
+        "be checked from the published aggregates.",
+    ),
+)
+NO_FIGURE_METHOD = "Method row: the contract labels it method, so it carries no figure."
+NO_FIGURE_ROWS: tuple[tuple[str, str, str, str], ...] = (
+    (
+        "2d",
+        "leave-one-block-out row 1 estimates",
+        "Not estimable with one block: the fold has {blocks} block after merging (row 4), and the contract needs at "
+        "least 6 for any tested row. The contract's date-level plot of the row 1 score is private and not published.",
+        "none in the public files",
+    ),
+    (
+        "3",
+        "macro-F1 across CV folds",
+        "Not in the public files. The contract lists it as descriptive and reported, not tested.",
+        "none in the public files",
+    ),
+    (
+        "5",
+        "inference machinery",
+        NO_FIGURE_METHOD,
+        "docs/prereg/eval-contract-v1.md, section 2; src/aer/evaluation/inference.py; tests/test_inference.py",
+    ),
+    (
+        "12",
+        "anonymised-prompt control",
+        "The contract records it as not run: the store holds no prompt or response text.",
+        "docs/prereg/eval-contract-v1.md, row 12 of section 3",
+    ),
+    (
+        "13",
+        "minimum detectable effect and the n needed beside every null; size, coverage and power by simulation",
+        NO_FIGURE_METHOD,
+        "docs/prereg/eval-contract-v1.md, section 1 (power simulation); src/aer/evaluation/power_sim.py; "
+        "tests/test_power_sim.py; the power at 0.55 in docs/data/eval_edge_bounds.csv",
+    ),
+    (
+        "14",
+        "label-shuffle and future-shift tests; the Kapoor and Narayanan (Patterns, 2023) leakage list mapped to "
+        "checks; the gate and holdout guard tests",
+        NO_FIGURE_METHOD,
+        "docs/cards/model-card.md, Leakage section; tests/ml/test_leakage.py",
+    ),
+    (
+        "15",
+        "provenance: commit, data, store, manifest and prices-file hashes, seed and config hash per scoring run; "
+        'model id and prompt hash read "not recorded in the store"',
+        NO_FIGURE_METHOD,
+        "tests/test_eval_run.py::test_provenance_pins_its_field_list; the provenance record itself is private",
+    ),
 )
 WORKED_EXAMPLE_N = 10
 WORKED_EXAMPLE_MEAN = Fraction(1, 10)
@@ -1092,7 +1148,48 @@ def _rows_table() -> str:
         "<h3>Every scored row of the out-of-sample fold</h3>"
         "<p>Each row as scored, in file order, with its label and n. An empty cell means the value was not "
         "computed; the method column says why.</p>"
-        f'<table id="evaluation-rows"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+        f'<table id="evaluation-rows"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>{_row_10_note()}'
+    )
+
+
+def gate_base_rate() -> tuple[int, int, float]:
+    """The up count, the row count and the published Brier skill of row 10; the up count is read from the reliability bins."""
+    rows = [r for r in read_csv("eval_contract_rows.csv") if r["row"] == "10"]
+    by_metric = {r["metric"]: r for r in rows}
+    ups = sum(round(int(r["n"]) * float(r["estimate"])) for r in rows if r["metric"].startswith("reliability bin"))
+    skill = by_metric["Brier skill against the base rate"]
+    return ups, int(skill["n"]), float(skill["estimate"])
+
+
+def _row_10_note() -> str:
+    ups, n, skill = gate_base_rate()
+    outcomes = next(r for r in read_csv("eval_contract_rows.csv") if r["row"] == "2d" and r["metric"] == "outcomes up")
+    return (
+        f"<p>Row 10 note: the method text for the Brier skill names the fold's up-share as the base rate. The "
+        f"published skill of {skill:.4f} is reproduced by the up-share of the {n} rows with a gate output, {ups} of "
+        f"{n} ({ups / n:.3f}), which the reliability rows give. The fold's up-share of "
+        f"{float(outcomes['estimate']):.3f} over its scored rows would give a different value.</p>"
+    )
+
+
+def _code(text: str) -> str:
+    return re.sub(r"((?:src|tests|docs)/[\w/.-]+\.\w+(?:::\w+)?)", r"<code>\1</code>", html.escape(text))
+
+
+def _no_figure_rows() -> str:
+    blocks = next(r["n"] for r in read_csv("eval_contract_rows.csv") if r["metric"] == "blocks_after_merging")
+    body = "".join(
+        f"<tr><td>{html.escape(row)}</td><td>{html.escape(what)}</td>"
+        f"<td>{html.escape(reason.format(blocks=blocks))}</td><td>{_code(evidence)}</td></tr>"
+        for row, what, reason, evidence in NO_FIGURE_ROWS
+    )
+    return (
+        "<h3>Contract rows with no figure for this fold</h3>"
+        "<p>The contract lists these rows, and the published files hold no figure for them (row 2d only in part). "
+        "Each description is the contract's own wording.</p>"
+        '<table id="unfigured-rows"><thead><tr><th scope="col">Row</th><th scope="col">Contract wording</th>'
+        '<th scope="col">Why there is no figure</th><th scope="col">Where it is evidenced</th></tr></thead>'
+        f"<tbody>{body}</tbody></table>"
     )
 
 
@@ -1172,7 +1269,7 @@ def evaluation_section() -> str:
     return (
         '<section id="evaluation"><h2>What the evaluation found</h2>'
         f'<p class="banner"><strong>{html.escape(figures_plotly.EVAL_BANNER)}</strong></p>'
-        f"{_bound_section()}{_rows_table()}{_flow()}"
+        f"{_bound_section()}{_rows_table()}{_no_figure_rows()}{_flow()}"
         f'<script src="{PLOTLY_JS.name}"></script>{_plotly_views()}'
         f"{_development_fold()}{_worked_example()}{_contract_timeline()}</section>"
     )

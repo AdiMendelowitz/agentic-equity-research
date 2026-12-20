@@ -245,6 +245,18 @@ uv run python -c "import hashlib;print(hashlib.sha256(open('docs/prereg/eval-con
 
 From a fresh clone, the public build regenerates every figure and the report from the published aggregate CSVs, whose SHA-256 values are pinned in tests. It does not rerun the scoring or check the call-to-price pairing, whose inputs are private.
 
+To run that check on a release, clone the tag and regenerate everything in one command; the last line it prints is `RESULT: REPRODUCED` when every figure, row and the report page match the committed ones.
+
+```powershell
+powershell -NoProfile -File tools\fresh_reproduce.ps1 -Repo https://github.com/AdiMendelowitz/agentic-equity-research.git -Ref v0.4.1
+```
+
+> **What this evaluation supports**
+> - Statements about these names over this one period: the date-centred score is close to zero and its upper limits are published for each assumed design effect.
+> - No claim of skill and no claim of its absence, because one block allows no hypothesis test.
+> - No trading result and no advice.
+> - A later study under its own contract is the only route to a confirmatory test.
+
 ### Later confirmatory study
 
 The contract reads a later confirmatory study only when its new rows span at least 20 blocks of 20 sessions, number at least 2,349 eligible calls, and span at least K blocks. At an assumed 26 resolved calls a week (an assumption of this paragraph, not of the contract) that takes about 90 weeks; at 13, about 181. The study ends only when all three conditions hold; 20 blocks of 20 sessions are 400 sessions, about 80 weeks, whatever the call rate.

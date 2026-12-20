@@ -623,6 +623,18 @@ def test_record_refuses_saturday_and_sunday_and_stores_nothing(tmp_path, monkeyp
     assert sum("not an NYSE session" in r.getMessage() for r in caplog.records) == 2
 
 
+def test_record_refuses_an_exchange_holiday_and_the_label_skips_it(tmp_path, monkeypatch, caplog):
+    ws = _scorer(tmp_path, monkeypatch)
+    ws._now_et = lambda: _et(2026, 11, 26, 10)  # Thanksgiving, a Thursday
+    with caplog.at_level(logging.WARNING, logger=ws.logger.name):
+        _record(ws)
+    assert _rows(tmp_path) == []
+    assert sum("not an NYSE session" in r.getMessage() for r in caplog.records) == 1
+    ws._now_et = lambda: _et(2026, 11, 23, 10)  # Monday before it: five sessions on is Tuesday 1 December
+    _record(ws)
+    assert _rows(tmp_path, "brief_date, resolution_date") == [("2026-11-23", "2026-12-01")]
+
+
 def test_friday_evening_write_is_keyed_on_friday_even_when_utc_is_saturday(tmp_path, monkeypatch):
     ws = _scorer(tmp_path, monkeypatch)
     ws._now_et = lambda: _et(2026, 10, 2, 21)

@@ -15,6 +15,7 @@ CONTRACT = ROOT / "docs" / "prereg" / "eval-contract-v1.md"
 CONTRACT_SHA256 = "763f3f3b0c501cb8c5f97cd7d8f954fea287b751994ffefb0e2139c547855576"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 MODEL_CARD = (ROOT / "docs" / "cards" / "model-card.md").read_text(encoding="utf-8")
+CHANGELOG = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 ASSUMED_CALLS_PER_WEEK = (26, 13)
 BLOCKS, SESSIONS_PER_BLOCK, SESSIONS_PER_WEEK = 20, 20, 5
 
@@ -160,3 +161,53 @@ def test_model_card_leakage_table_covers_the_taxonomy_with_allowed_statuses() ->
     assert any("LLM look-ahead" in ln for ln in lines) and any("evaluation folds" in ln for ln in lines)
     for test_path, name in re.findall(r"`(tests/[\w/]+\.py)::(\w+)`", leakage):
         assert f"def {name}(" in (ROOT / test_path).read_text(encoding="utf-8"), name
+
+
+def test_readme_development_sample_literals_come_from_the_published_aggregates() -> None:
+    sample = {r["metric"]: r["value"] for r in _csv("eval_sample.csv")}
+    sample = {k: int(sample[k]) for k in ("brief_days", "tickers", "resolved_rows")}
+    rec = {r["recommendation"]: r for r in _csv("eval_recommendation.csv")}
+    actionable = sum(int(rec[k]["n_rows"]) for k in ("BUY", "SELL", "AVOID"))
+    resolved = sum(int(r["n_resolved"]) for r in rec.values())
+    correct = sum(int(r["n_synth_correct"]) for r in rec.values())
+    hold = int(rec["HOLD"]["n_rows"])
+    assert resolved == sample["resolved_rows"] and actionable + hold == sample["brief_days"]
+    found = _section(README, "## What the evaluation found")
+    for literal in (
+        f"Of {sample['brief_days']:,} ticker-days across {sample['tickers']} tickers, {resolved} were resolved",
+        f"{correct} of those were correct, an accuracy on resolved actionable calls of {correct / resolved:.3f}",
+        f"None of the {hold:,} HOLD briefs",
+        f"{actionable - resolved} other briefs were not resolved",
+        f"[({sample['brief_days']:,} briefs, one per ticker-day)]",
+        f"{actionable} BUY, SELL or AVOID",
+        f"{resolved - correct} incorrect",
+    ):
+        assert literal in found, literal
+
+
+def test_changelog_literals_match_the_constants_and_the_data_files() -> None:
+    pins = (ROOT / "tests" / "test_data_pins.py").read_text(encoding="utf-8")
+    released = _section(CHANGELOG, "## 0.4.0")
+    assert CONTRACT_SHA256 in released
+    names = re.findall(r"`(eval_[a-z_]+\.csv)`", released)
+    assert len(set(names)) == 6
+    for name in set(names):
+        assert (DATA_DIR / name).is_file() and f'"{name}"' in pins, name
+    minimum = int(re.search(r"n is at least ([\d,]+)", CONTRACT.read_text(encoding="utf-8")).group(1).replace(",", ""))  # type: ignore[union-attr]
+    older = _section(CHANGELOG, "## 0.3.2")
+    assert f"at least {minimum:,} calls ({minimum // 3} at a fixed design effect of 3" in older
+    latest = re.search(r"^## (\d+\.\d+\.\d+) \(", CHANGELOG, re.M)
+    assert latest is not None
+    assert f'version = "{latest.group(1)}"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'version: "{latest.group(1)}"' in (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+
+
+def test_readme_gives_the_fresh_clone_command_and_its_last_line_and_a_short_supports_box() -> None:
+    found = _section(README, "## What the evaluation found")
+    command = re.search(r"```powershell\n(powershell -NoProfile -File tools\\fresh_reproduce\.ps1 .*)\n```", found)
+    assert command is not None
+    script = (ROOT / "tools" / "fresh_reproduce.ps1").read_text(encoding="utf-8")
+    assert "-Repo https://github.com/AdiMendelowitz/agentic-equity-research.git -Ref v" in command.group(1)
+    assert '"RESULT: REPRODUCED"' in script and "`RESULT: REPRODUCED`" in found
+    box = found[found.index("> **What this evaluation supports**") :].split("\n\n", 1)[0].splitlines()
+    assert 2 <= len(box) <= 5 and not re.search(r"\d", "".join(box))
