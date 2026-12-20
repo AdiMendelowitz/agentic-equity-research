@@ -4,7 +4,8 @@
 .DESCRIPTION
   Usage: powershell -File tools\check.ps1            (add -SkipSync to skip the dependency sync)
   Runs, in the project environment (.venv, Python from .python-version): dependency sync, redaction scan, ruff, black,
-  mypy (blocking above the ceiling in tools\mypy_ratchet.py), figure build, test suite, and the demo smoke test once the demo package exists.
+  mypy (blocking above the ceiling in tools\mypy_ratchet.py), figure build, test suite, the page-snapshot tests, the
+  dependency audit of the CI audit job, and the demo smoke test once the demo package exists.
   Every line of output is shown and also written, UTF-8, to notes\runs\check-<timestamp>.log together with the commit id,
   so the log is the record of the run. Exit code 0 means every blocking step passed.
 #>
@@ -56,6 +57,11 @@ Invoke-Step "mypy" "uv run python tools/mypy_ratchet.py" $true
 if (Test-Path -Path "docs\report\build_figures.py") { Invoke-Step "figures" "uv run python docs/report/build_figures.py" $true }
 Invoke-Step "collect" "uv run pytest --collect-only -q" $true
 Invoke-Step "pytest" "uv run pytest" $true
+Invoke-Step "page snapshot" "uv run pytest -q tests/test_reproduce.py::test_the_report_page_equals_the_committed_snapshot tests/test_report_evaluation.py::test_snapshot_is_the_current_build" $true
+# The same export and ignore list as the audit job in .github/workflows/ci.yml; tests/test_ci_audit.py keeps them equal.
+New-Item -ItemType Directory -Force -Path (Join-Path $repo ".scratch") | Out-Null
+Invoke-Step "audit export" "uv export --locked --no-emit-project --all-extras --format requirements-txt --output-file .scratch\audit-requirements.txt" $true
+Invoke-Step "pip-audit" "uvx pip-audit==2.10.1 --disable-pip --no-deps -r .scratch\audit-requirements.txt --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406" $true
 if (Test-Path -Path "src\aer\demo\cli.py") {
   Invoke-Step "demo smoke" "uv run aer-demo --tickers 2 --days 300" $true
 }

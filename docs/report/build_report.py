@@ -20,6 +20,7 @@ import statistics
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,9 @@ from scipy import stats
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "docs" / "report"))
+
+import figures_plotly  # noqa: E402  the report folder is not a package
 
 from aer.demo.control_v3 import CellV3, analyse  # noqa: E402
 from aer.demo.prereg_v3 import SIGNALS as PREREG_SIGNALS  # noqa: E402
@@ -152,7 +156,8 @@ def read_csv(name: str) -> list[dict[str, str]]:
 
 
 def sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """Hash with CRLF read as LF, so a Windows checkout and a CI checkout print the same footer."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def t_critical(n: int) -> float:
@@ -812,6 +817,59 @@ LIFECYCLE_ALTS: dict[str, str] = {
     "run_reliability.svg": "Scheduled run outcomes by date: complete with exit code zero, complete with a non-zero "
     "exit code, and no end line logged",
 }
+PLOTLY_JS = ROOT / "docs" / "report" / "plotly.min.js"
+ISSUE_URL = "https://github.com/AdiMendelowitz/agentic-equity-research/issues/"
+CONTRACT_ISSUE = 52
+CONTRACT_TIMELINE: tuple[tuple[str, str], ...] = (
+    (
+        "Contract bytes final",
+        "2026-12-17 13:50 UTC (sha256 763f3f3b0c501cb8c5f97cd7d8f954fea287b751994ffefb0e2139c547855576), "
+        "maintainer-reported, not independently verifiable",
+    ),
+    (
+        "First opening of the out-of-sample rows",
+        "2026-12-19 13:19:43 UTC, from the runner's access log, maintainer-reported",
+    ),
+    ("Public posting of the digest", "2026-12-19 16:59:19 UTC"),
+)
+DISCLOSURE = (
+    "This is a privately specified evaluation plan with post-read public disclosure, not a publicly timestamped "
+    "preregistration."
+)
+DEVIATIONS: tuple[tuple[str, str, str], ...] = (
+    (
+        "The digest was posted after the out-of-sample rows were first opened.",
+        "timing disclosure",
+        "Nothing public fixes the plan before the read, so every out-of-sample result in this section is exploratory.",
+    ),
+    (
+        "An earlier unpublished sizing paragraph (783 times an estimated design effect) was superseded by the "
+        "contract's fixed D = 3, a value fixed before the digest that governs only the later study (it is in the "
+        "contract's stopping rule).",
+        "analysis change or omission",
+        "The later study's size does not depend on any estimate from these data.",
+    ),
+    (
+        "The row 9 interval was not computed.",
+        "analysis change or omission",
+        "The gate-value differences are point estimates with no stated uncertainty.",
+    ),
+    (
+        "The pairing of rows with prices in the private run is not publicly verifiable.",
+        "verification limit",
+        "The outcomes rest on the private scoring run; the public check is the sha256 pins of the six files.",
+    ),
+    (
+        "Counts not in the public files: the development fold's denominator flow, and in the out-of-sample fold the "
+        "calls before eligibility, the resolved count and the split of unresolvable rows by rule.",
+        "verification limit",
+        "Those steps of the flow cannot be checked against the published files.",
+    ),
+)
+WORKED_EXAMPLE_N = 10
+WORKED_EXAMPLE_MEAN = Fraction(1, 10)
+WORKED_EXAMPLE_VARIANCE = Fraction(7, 45)
+BOUND_Z = 1.96
 TRACE_KEYS = frozenset(
     {"figure", "data_files", "producing_function", "regeneration_command", "pinning_test", "report_section"}
 )
@@ -830,8 +888,12 @@ def figure_alt(name: str) -> str:
     return dict(FIGURES).get(name) or LIFECYCLE_ALTS[name]
 
 
+def svg_rows() -> list[dict[str, Any]]:
+    return [r for r in read_traceability() if str(r["figure"]).endswith(".svg")]
+
+
 def lifecycle_figures() -> list[str]:
-    return sorted({Path(r["figure"]).name for r in read_traceability()})
+    return sorted({Path(r["figure"]).name for r in svg_rows()})
 
 
 def _figure_block(row: dict[str, Any]) -> str:
@@ -962,7 +1024,7 @@ def _stage_result(stage: str) -> str:
 
 
 def lifecycle_section() -> str:
-    rows = read_traceability()
+    rows = svg_rows()
     details = ""
     strip = ""
     for index, stage in enumerate(STAGES):
@@ -981,6 +1043,138 @@ def lifecycle_section() -> str:
         f"<h3>The two results side by side</h3>{_side_by_side()}"
         f"<h3>Pre-registration timeline</h3>{_timeline()}"
         f'<nav id="stage-strip" aria-label="Life-cycle stages"><ol>{strip}</ol></nav>{details}</section>'
+    )
+
+
+def _cell(value: str) -> str:
+    return html.escape(value) if value else "&ndash;"
+
+
+def _row_bounds() -> list[dict[str, str]]:
+    return [r for r in read_csv("eval_edge_bounds.csv") if r["comparison"].startswith("row 1 ")]
+
+
+def _caveat() -> str:
+    return f'<p class="caveat">{html.escape(figures_plotly.BOUND_CAVEAT)}</p>'
+
+
+def _bound_section() -> str:
+    row1 = next(r for r in read_csv("eval_contract_rows.csv") if r["row"] == "1")
+    lines = "".join(
+        f'<tr><td class="n">{html.escape(r["design_effect"])}</td><td class="n">{float(r["estimate"]):.4f}</td>'
+        f'<td class="n">{float(r["interval_low"]):.4f} to {float(r["interval_high"]):.4f}</td>'
+        f"<td>Row 1 means above {float(r['interval_high']):.4f} are ruled out at 95 percent under that D.</td></tr>"
+        for r in _row_bounds()
+    )
+    return (
+        f"<h3>Row 1 bound ({html.escape(row1['label'])}, n = {int(row1['n']):,})</h3>"
+        "<p>Estimand: the row 1 mean, in units of the date-centred score 2 (u &minus; p<sub>d</sub>)(y &minus; "
+        "a<sub>d</sub>), over the eligible called rows of the out-of-sample fold. It is not on the hit-rate scale. "
+        "For each design effect D the interval is the mean &plusmn; 1.96 &times; sqrt(D &times; s<sup>2</sup> / n), "
+        "and in the contract's words, means above the upper limit &ldquo;are ruled out at 95 percent under that "
+        "D&rdquo;.</p>"
+        '<table id="row1-bound"><thead><tr><th scope="col">D</th><th scope="col">Row 1 mean</th>'
+        '<th scope="col">Interval</th><th scope="col">Statement</th></tr></thead>'
+        f"<tbody>{lines}</tbody></table>{_caveat()}"
+    )
+
+
+def _rows_table() -> str:
+    body = "".join(
+        f"<tr><td>{html.escape(r['row'])}</td><td>{html.escape(r['metric'])}</td>"
+        f'<td class="n">{_cell(r["n"])}</td><td class="n">{_cell(r["estimate"])}</td>'
+        f'<td class="n">{_cell(r["interval_low"])}</td><td class="n">{_cell(r["interval_high"])}</td>'
+        f"<td>{_cell(r['method'])}</td><td>{html.escape(r['label'])}</td></tr>"
+        for r in read_csv("eval_contract_rows.csv")
+    )
+    head = "".join(f'<th scope="col">{c}</th>' for c in figures_plotly.CONTRACT_COLUMNS)
+    return (
+        "<h3>Every scored row of the out-of-sample fold</h3>"
+        "<p>Each row as scored, in file order, with its label and n. An empty cell means the value was not "
+        "computed; the method column says why.</p>"
+        f'<table id="evaluation-rows"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+    )
+
+
+def _flow() -> str:
+    body = "".join(
+        f'<tr><td>{html.escape(r["metric"])}</td><td class="n">{int(r["n"]):,}</td></tr>'
+        for r in read_csv("eval_contract_rows.csv")
+        if r["row"] == "4"
+    )
+    return (
+        "<h3>Denominator flow</h3>"
+        "<p>Out-of-sample fold, row 4 counts as published, in file order. The development fold's flow is not in the "
+        "public files (see the deviations table). The counts are per rule and are not all exclusive steps: rows less "
+        "pending and unresolvable gives eligible, and eligible less hold_or_other gives scored.</p>"
+        f'<table id="denominator-flow"><thead><tr><th scope="col">Step</th><th scope="col">Rows</th></tr></thead>'
+        f"<tbody>{body}</tbody></table>"
+    )
+
+
+def _plotly_views() -> str:
+    views = figures_plotly.stage_views("evaluation", DATA_DIR, DATA_DIR)
+    return "".join(
+        figures_plotly.to_html(view(*paths), f"evaluation-view-{view.__name__.removeprefix('fig_').replace('_', '-')}")
+        + (_caveat() if view in figures_plotly.BOUND_VIEWS else "")
+        for view, paths in views
+        if view is not figures_plotly.fig_calibration
+    )
+
+
+def worked_example_bounds() -> tuple[float, float]:
+    half = BOUND_Z * math.sqrt(float(WORKED_EXAMPLE_VARIANCE / WORKED_EXAMPLE_N))
+    return float(WORKED_EXAMPLE_MEAN) - half, float(WORKED_EXAMPLE_MEAN) + half
+
+
+def _worked_example() -> str:
+    low, high = worked_example_bounds()
+    return (
+        "<h3>Worked example (synthetic)</h3>"
+        "<p>Ten synthetic rows over three dates, not taken from any fold. One date has a single row and one date "
+        "has an up call on all three of its rows, so all four of those rows score 0. The third date has six rows, "
+        "three called up and three down, with three up outcomes, so each row scores +1/2 when the call matches the "
+        "outcome and &minus;1/2 when it does not; four match and two do not. The row 1 mean is "
+        f"{WORKED_EXAMPLE_MEAN.numerator}/{WORKED_EXAMPLE_MEAN.denominator}, the variance with ddof 1 is "
+        f"{WORKED_EXAMPLE_VARIANCE.numerator}/{WORKED_EXAMPLE_VARIANCE.denominator}, and at D = 1 the interval is "
+        f"{low:.4f} to {high:.4f}. A test recomputes these with the scoring code.</p>"
+    )
+
+
+def _contract_timeline() -> str:
+    items = "".join(f"<li>{html.escape(label)}: {html.escape(when)}</li>" for label, when in CONTRACT_TIMELINE[:-1])
+    label, when = CONTRACT_TIMELINE[-1]
+    items += (
+        f'<li>{html.escape(label)}: {html.escape(when)}, <a href="{ISSUE_URL}{CONTRACT_ISSUE}">public issue '
+        f"{CONTRACT_ISSUE}</a></li>"
+    )
+    rows = "".join(
+        f"<tr><td>{html.escape(d)}</td><td>{html.escape(k)}</td><td>{html.escape(c)}</td></tr>"
+        for d, k, c in DEVIATIONS
+    )
+    return (
+        f'<h3>Timeline (UTC)</h3><ol class="timeline contract">{items}</ol><p>{html.escape(DISCLOSURE + " " + figures_plotly.TIMELINE_NOTE)}</p>'
+        '<h3>Deviations and unresolved checks</h3><table id="deviations"><thead><tr><th scope="col">Item</th>'
+        f'<th scope="col">Kind</th><th scope="col">Consequence for interpretation</th></tr></thead><tbody>{rows}</tbody></table>'
+    )
+
+
+def _development_fold() -> str:
+    (row,) = read_csv("eval_design_effect.csv")
+    return (
+        f"<h3>Development fold</h3><p>Design effect of the row 1 score: {float(row['design_effect_estimate']):.2f} "
+        f"over {int(row['n_blocks'])} blocks of 20 sessions, with no interval in the file. With fewer than 6 blocks "
+        "the contract labels this estimate unreliable, and it sets no sample size.</p>"
+    )
+
+
+def evaluation_section() -> str:
+    return (
+        '<section id="evaluation"><h2>What the evaluation found</h2>'
+        f'<p class="banner"><strong>{html.escape(figures_plotly.EVAL_BANNER)}</strong></p>'
+        f"{_bound_section()}{_rows_table()}{_flow()}"
+        f'<script src="{PLOTLY_JS.name}"></script>{_plotly_views()}'
+        f"{_development_fold()}{_worked_example()}{_contract_timeline()}</section>"
     )
 
 
@@ -1011,7 +1205,7 @@ def render() -> str:
         "<p>Recorded calls are published as whole-sample aggregates only, with no ticker, week or date "
         "dimension; the synthetic control is also shown per seed. "
         "No figure here is a trading result.</p>"
-        f"{lifecycle_section()}{cohort_section()}{baselines_section()}{detection_section(summaries)}{control_v3_section()}"
+        f"{evaluation_section()}{lifecycle_section()}{cohort_section()}{baselines_section()}{detection_section(summaries)}{control_v3_section()}"
         f"{exploratory_section()}{seeds_section(summaries)}{figures_section()}{limits_section()}</main>"
         f"{footer()}"
         "</body></html>\n"
@@ -1022,6 +1216,7 @@ def build(out: Path = DEFAULT_OUT) -> Path:
     (out / "img").mkdir(parents=True, exist_ok=True)
     for name in sorted({name for name, _ in FIGURES} | set(lifecycle_figures())):
         shutil.copyfile(IMG_DIR / name, out / "img" / name)
+    shutil.copyfile(PLOTLY_JS, out / PLOTLY_JS.name)
     index = out / "index.html"
     index.write_text(render(), encoding="utf-8", newline="\n")
     return index

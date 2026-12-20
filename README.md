@@ -25,6 +25,15 @@
 
 ## Results at a glance
 
+**Out-of-sample evaluation, version 0.4.0.** *Exploratory evaluation: one out-of-sample block, reported as bounds and descriptives; no hypothesis test is reported for this fold.*
+
+- Over 196 eligible called rows the row 1 mean of the date-centred score is 0.0106. At D = 1, means above 0.0456 are ruled out at 95 percent under that D; at D = 10, means above 0.1213 are. These limits are sensitivity ranges under an assumed design effect and a normal approximation; with one block, their coverage has not been established.
+- The calls were right on 101 of 196 rows (0.515). A rule that always says down was right on 118 (0.602), and a class-matched random caller is expected to be right on 111.7 (0.570).
+- The calls said up on 31 rows (0.158), while 78 outcomes were up (0.398).
+- The gate's Brier skill against the base rate is -1.12 over 18 rows.
+
+The earlier results below describe the development sample.
+
 - **The harness separates a known signal from chance.** In the pre-registered control the two-model ensemble (only its LightGBM member is Platt-calibrated), scored on every seed whether or not the gate passed, reaches balanced accuracy 0.530 and 0.565 at the two non-zero signal strengths, both above 0.50 after a Holm adjustment, and stays within 0.03 of chance at zero signal. The zero-signal mean is itself 0.516, and the lower bound at 0.3 (0.519) lies inside the zero-signal interval, while the lower bound at 0.6 (0.547) lies above it. No test between signal strengths was pre-registered, so the control supports comparisons with 0.50 only.
 - **No measurable edge on recorded output.** 314 of 629 resolved calls were correct (0.499, 95% Wilson interval 0.460 to 0.538, assuming independent calls), counting one decision per ticker and day, and detecting 0.55 against 0.50 would need about 780 independent calls under a two-sided test at the 5% level with 80% power. A rule that always says down scores 350 of 629 (0.556) on the same calls, which describes this one period and is not a tested comparison. These figures are aggregates extracted from the private development store and cannot be regenerated from this repository, while the control, the power calculation and every interval are computed here. They were corrected on 17 November 2026, and the correction note is under "What the evaluation found".
 - **The ML gate rarely passes.** In the control it passed in 4 of 46 seeds with no signal and 11 of 46 at the strongest, a descriptive count and not a tested endpoint. A conformal gate is the next candidate, to be tested against matched-coverage selection.
@@ -221,6 +230,26 @@ LightGBM and logistic regression with purged time-series cross-validation, out-o
 <p align="center"><img src="docs/img/cv_geometry.svg" alt="Purged time-series cross-validation folds, purge gaps and the holdout block, drawn from the code" width="760"></p>
 
 ## What the evaluation found
+
+### Out-of-sample fold, version 0.4.0
+
+*Exploratory evaluation: one out-of-sample block, reported as bounds and descriptives; no hypothesis test is reported for this fold.*
+
+The contract's bytes were final on 2026-12-17 at 13:50 UTC and the out-of-sample rows were first opened on 2026-12-19 at 13:19:43 UTC, both maintainer-reported and not independently verifiable; the digest was posted publicly at 16:59:19 UTC that day in [issue 52](https://github.com/AdiMendelowitz/agentic-equity-research/issues/52). This is a privately specified evaluation plan with post-read public disclosure, not a publicly timestamped preregistration. The public issue documents when the digest was posted, not when the plan was final or when the rows were first opened.
+
+**Verify it yourself.** The contract is [docs/prereg/eval-contract-v1.md](docs/prereg/eval-contract-v1.md), sha256 `763f3f3b0c501cb8c5f97cd7d8f954fea287b751994ffefb0e2139c547855576`. This prints it:
+
+```
+uv run python -c "import hashlib;print(hashlib.sha256(open('docs/prereg/eval-contract-v1.md','rb').read()).hexdigest())"
+```
+
+From a fresh clone, the public build regenerates every figure and the report from the published aggregate CSVs, whose SHA-256 values are pinned in tests. It does not rerun the scoring or check the call-to-price pairing, whose inputs are private.
+
+### Later confirmatory study
+
+The contract reads a later confirmatory study only when its new rows span at least 20 blocks of 20 sessions, number at least 2,349 eligible calls, and span at least K blocks. At an assumed 26 resolved calls a week (an assumption of this paragraph, not of the contract) that takes about 90 weeks; at 13, about 181. The study ends only when all three conditions hold; 20 blocks of 20 sessions are 400 sessions, about 80 weeks, whatever the call rate.
+
+### Development sample
 
 The evaluation found no measurable edge. The unit is the ticker-day, one brief per ticker and day. Of 2,321 ticker-days across 51 tickers, 629 were resolved against a five-day forward return, and 314 of those were correct, an accuracy on resolved actionable calls of 0.499 (95% Wilson interval 0.460 to 0.538). That interval contains 0.50. None of the 1,572 HOLD briefs received a scored correctness outcome, and 120 other briefs were not resolved, so this figure describes the resolved calls only.
 

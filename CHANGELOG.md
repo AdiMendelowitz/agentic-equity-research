@@ -2,6 +2,27 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.4.0 (20 December 2026)
+
+Added
+- The scored out-of-sample evaluation as six aggregate files in `docs/data` (`eval_contract_rows.csv`, `eval_baselines.csv`, `eval_edge_bounds.csv`, `eval_design_effect.csv`, `eval_gate_value.csv`, `eval_risk_coverage.csv`), scored offline from private inputs, each with its sha256 pinned in `tests/test_data_pins.py` and range, schema and cell-content contracts in `tests/test_eval_data_contracts.py`.
+- The evaluation contract, published unchanged as `docs/prereg/eval-contract-v1.md` with its sha256 pinned.
+- A report section that opens with a fixed banner, defined once in `docs/report/figures_plotly.py` and shown by the report, the README and the app, saying that the evaluation is exploratory, one out-of-sample block reported as bounds and descriptives with no hypothesis test reported for this fold; then the row 1 bound in the contract's own words for each design effect, every scored row with its label and n, the denominator flow from the published counts, a synthetic worked example checked against the scoring code, the timeline and a table of deviations and unresolved checks.
+- `docs/report/figures_plotly.py`, one Plotly view per life-cycle stage and per scored file, shared by the report page and a local Streamlit app in `app/` with one page per stage. The page loads `docs/report/plotly.min.js`, copied byte for byte from the locked plotly package and pinned by sha256, from the same origin.
+- The model card's leakage table, one row per item of the Kapoor and Narayanan taxonomy with its status and evidence.
+- `tools/fresh_reproduce.ps1`, which clones a ref into `.scratch` and runs the reproduction check there; `docs/report/reproduce.py` now also fails when a traceability row names a missing file or a published figure has no row.
+- `tools/eval_run.py`, the runner that checked every bound digest before it opened a row, and its tests, included as run; it reads private inputs, so it cannot be rerun from a clone.
+- Tests that pin the lock file's numpy, pandas and pandas-market-calendars versions to those the scoring run used, and a hand-calculated check of the row 1 mean and its D = 1 interval.
+Changed
+- The report footer hashes each input with CRLF read as LF.
+- `tools/check.ps1` runs the dependency audit of the CI audit job and the page-snapshot tests.
+- plotly and streamlit join the `dev` extra; the `live` extra keeps both.
+- Version 0.4.0 in `pyproject.toml` and `CITATION.cff`.
+
+Disclosure
+- Contract bytes final 2026-12-17 13:50 UTC (sha256 763f3f3b0c501cb8c5f97cd7d8f954fea287b751994ffefb0e2139c547855576), maintainer-reported, not independently verifiable; first opening of the out-of-sample rows 2026-12-19 13:19:43 UTC, from the runner's access log, maintainer-reported; public posting of the digest 2026-12-19 16:59:19 UTC in [issue 52](https://github.com/AdiMendelowitz/agentic-equity-research/issues/52). This is a privately specified evaluation plan with post-read public disclosure, not a publicly timestamped preregistration. The public issue documents when the digest was posted, not when the plan was final or when the rows were first opened.
+- uv.lock sha256: before 9a50424581f51b7a481160f701d85ac4f53b29a1dd27d6fd8877e09cf612fcd4, after 9fdb4c0be46d1b5b1170de7361701afeb68c2fe10edb8b4ba44f82186cd5ca97 (the package's own version and the dev extra's plotly and streamlit entries changed; no locked dependency version changed; numpy 2.5.5, pandas 3.1.1 and pandas-market-calendars 5.6.1 unchanged).
+
 ## 0.3.2 (14 December 2026)
 
 Added

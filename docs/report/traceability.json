@@ -98,5 +98,77 @@
     "regeneration_command": "uv run python docs/report/build_figures.py; the data file is copied from the private pipeline's run logs and is not regenerable from the public tree (docs/cards/data-card.md)",
     "pinning_test": "tests/test_report_figures.py::test_committed_figures_match_a_fresh_build",
     "report_section": "Life cycle: release"
+  },
+  {
+    "figure": "docs/report/figures_plotly.py::fig_baselines",
+    "data_files": [
+      "docs/data/eval_baselines.csv"
+    ],
+    "producing_function": "docs/report/figures_plotly.py::fig_baselines",
+    "regeneration_command": "uv run python docs/report/build_report.py; the data file is scored offline from private inputs; sha256 pinned in tests/test_data_pins.py",
+    "pinning_test": "tests/test_figures_plotly.py::test_rate_views_equal_csv",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/report/figures_plotly.py::fig_contract_rows",
+    "data_files": [
+      "docs/data/eval_contract_rows.csv"
+    ],
+    "producing_function": "docs/report/figures_plotly.py::fig_contract_rows",
+    "regeneration_command": "uv run python docs/report/build_report.py; the data file is scored offline from private inputs; sha256 pinned in tests/test_data_pins.py",
+    "pinning_test": "tests/test_figures_plotly.py::test_contract_rows_table_equals_csv",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/report/figures_plotly.py::fig_design_effect",
+    "data_files": [
+      "docs/data/eval_design_effect.csv"
+    ],
+    "producing_function": "docs/report/figures_plotly.py::fig_design_effect",
+    "regeneration_command": "uv run python docs/report/build_report.py; the data file is scored offline from private inputs; sha256 pinned in tests/test_data_pins.py",
+    "pinning_test": "tests/test_figures_plotly.py::test_design_effect_equals_csv",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/report/figures_plotly.py::fig_edge_bounds",
+    "data_files": [
+      "docs/data/eval_edge_bounds.csv",
+      "docs/data/eval_contract_rows.csv"
+    ],
+    "producing_function": "docs/report/figures_plotly.py::fig_edge_bounds",
+    "regeneration_command": "uv run python docs/report/build_report.py; the data file is scored offline from private inputs; sha256 pinned in tests/test_data_pins.py",
+    "pinning_test": "tests/test_figures_plotly.py::test_bound_views_equal_csv_and_show_the_row_n",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/report/figures_plotly.py::fig_gate_value",
+    "data_files": [
+      "docs/data/eval_gate_value.csv"
+    ],
+    "producing_function": "docs/report/figures_plotly.py::fig_gate_value",
+    "regeneration_command": "uv run python docs/report/build_report.py; the data file is scored offline from private inputs; sha256 pinned in tests/test_data_pins.py",
+    "pinning_test": "tests/test_figures_plotly.py::test_rate_views_equal_csv",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/report/figures_plotly.py::fig_hit_rate_bounds",
+    "data_files": [
+      "docs/data/eval_edge_bounds.csv",
+      "docs/data/eval_contract_rows.csv"
+    ],
+    "producing_function": "docs/report/figures_plotly.py::fig_hit_rate_bounds",
+    "regeneration_command": "uv run python docs/report/build_report.py; the data file is scored offline from private inputs; sha256 pinned in tests/test_data_pins.py",
+    "pinning_test": "tests/test_figures_plotly.py::test_bound_views_equal_csv_and_show_the_row_n",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/report/figures_plotly.py::fig_risk_coverage",
+    "data_files": [
+      "docs/data/eval_risk_coverage.csv"
+    ],
+    "producing_function": "docs/report/figures_plotly.py::fig_risk_coverage",
+    "regeneration_command": "uv run python docs/report/build_report.py; the data file is scored offline from private inputs; sha256 pinned in tests/test_data_pins.py",
+    "pinning_test": "tests/test_figures_plotly.py::test_rate_views_equal_csv",
+    "report_section": "Life cycle: evaluation"
   }
 ]

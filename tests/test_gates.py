@@ -66,6 +66,20 @@ EVAL_HEADERS = {
     "eval_ml_gate.csv": ["cv_f1_bin", "n_rows", "n_skipped", "n_ml_resolved", "n_ml_correct"],
     "eval_recommendation.csv": ["recommendation", "n_rows", "n_resolved", "n_synth_correct"],
     "eval_sample.csv": ["metric", "value"],
+    "eval_contract_rows.csv": ["row", "metric", "n", "estimate", "interval_low", "interval_high", "method", "label"],
+    "eval_baselines.csv": ["baseline", "n_rows", "n_correct"],
+    "eval_gate_value.csv": ["gate_state", "n_rows", "n_correct"],
+    "eval_risk_coverage.csv": ["coverage_bin", "n_rows", "n_correct"],
+    "eval_design_effect.csv": ["design_effect_estimate", "interval_low", "interval_high", "n_blocks"],
+    "eval_edge_bounds.csv": [
+        "design_effect",
+        "comparison",
+        "estimate",
+        "interval_low",
+        "interval_high",
+        "largest_edge_excluded",
+        "power_at_0_55",
+    ],
 }
 
 

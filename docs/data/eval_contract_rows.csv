@@ -1,0 +1,55 @@
+row,metric,n,estimate,interval_low,interval_high,method,label
+1,date-centred PT score mean,196,0.01064302239,-0.02434581341,0.04563185819,"bound template D=1; not testable, k=1",primary
+2,hit rate,196,0.5153061224,0.4457198321,0.5843039467,"bound template D=1, Wilson assuming independent calls; not testable, k=1; Exploratory. A caller who predicts up more often in a rising market can pass this test without skill.",exploratory
+1d,within-date mean,196,0.01064302239,,,descriptive,descriptive
+1d,between-date mean,196,-0.06509949886,,,descriptive,descriptive
+1d,fold-wide mean,196,-0.05445647647,,,descriptive,descriptive
+1d,attenuation factor,196,0.9591836735,,,descriptive,descriptive
+1d,dates scoring zero,2,,,,count,descriptive
+1d,rows scoring zero,75,,,,count,descriptive
+2d,chance hit rate,196,0.5697625989,,,descriptive,descriptive
+2d,pooled MCC,196,-0.1524475891,,,descriptive,descriptive
+2d,pooled balanced accuracy,196,0.4431768796,,,descriptive,descriptive
+2d,always-up hit rate,196,0.3979591837,,,descriptive,descriptive
+2d,always-down hit rate,196,0.6020408163,,,descriptive,descriptive
+2d,calls up,31,0.1581632653,,,count and share,descriptive
+2d,outcomes up,78,0.3979591837,,,count and share,descriptive
+6,Pesaran-Timmermann statistic,196,-2.139731727,,,"asymptotic statistic, no p-value",descriptive
+7,market-relative hit rate,196,0.5459183673,,,"point estimate, runner; not testable, k=1; zero differences excluded 0",exploratory
+8,paired gain vs momentum,196,0.01020408163,,,"point estimate, runner; not testable, k=1",secondary
+8,paired gain vs past up-rate,196,-0.0612244898,,,"point estimate, runner; not testable, k=1",secondary
+1,design effect,1,,,,"not estimable, one block, k=1",descriptive
+8d,class-matched random hit rate,196,0.5697625989,,,"expected hit rate p a + (1 - p)(1 - a), p the call up-share, a the outcome up-share",descriptive
+8d,same-rate random hit rate,196,0.5208246564,,,a caller whose up-rate equals the outcome up-rate a: expected hit rate a^2 + (1 - a)^2,descriptive
+4,rows,700,,,,count,descriptive
+4,non_session_brief_date,0,,,,count,descriptive
+4,resolution_not_5_sessions,0,,,,count,descriptive
+4,duplicate_rows,0,,,,count,descriptive
+4,pending,200,,,,count,descriptive
+4,unresolvable,100,,,,count,descriptive
+4,missing_close,200,,,,count,descriptive
+4,eligible,400,,,,count,descriptive
+4,hold_or_other,204,,,,count,descriptive
+4,scored,196,,,,count,descriptive
+4,row7_missing_spy,0,,,,count,descriptive
+4,row8_momentum_missing,0,,,,count,descriptive
+4,row8_base_rate_small_pool,0,,,,count,descriptive
+4,small_blocks,1,,,,count,descriptive
+4,blocks_after_merging,1,,,,count,descriptive
+9,"hit rate when gate confirms, minus call alone",4,-0.1666666667,,,"runner code; gate up at or above 0.6, down at or below 0.4 on ml_prob_up_raw; call alone 0.6666666667 over all 18 rows with a gate output; interval empty, k=1, fewer than 6 blocks",descriptive
+9,"hit rate when gate opposes, minus call alone",12,0,,,"runner code; gate up at or above 0.6, down at or below 0.4 on ml_prob_up_raw; call alone 0.6666666667 over all 18 rows with a gate output; interval empty, k=1, fewer than 6 blocks",descriptive
+9,"hit rate when gate abstains, minus call alone",2,0.3333333333,,,"runner code; gate up at or above 0.6, down at or below 0.4 on ml_prob_up_raw; call alone 0.6666666667 over all 18 rows with a gate output; interval empty, k=1, fewer than 6 blocks",descriptive
+10,Brier score,18,0.4719250877,,,"runner code; forecast ml_prob_up_raw of an up outcome; interval empty, k=1, fewer than 6 blocks",descriptive
+10,log loss,18,1.684219494,,,"runner code; probabilities clipped at 1e-15; interval empty, k=1, fewer than 6 blocks",descriptive
+10,Brier skill against the base rate,18,-1.123662895,,,"runner code; base-rate forecast is the fold's up-share; interval empty, k=1, fewer than 6 blocks",descriptive
+10,ROC-AUC,18,0.4166666667,,,"runner code; rank statistic, ties at mean rank; interval empty, k=1, fewer than 6 blocks",descriptive
+10,reliability bin 0,1,0,,,"runner code; observed up-rate, forecasts from 0.0, mean forecast 0.05931652335",descriptive
+10,reliability bin 2,1,0,,,"runner code; observed up-rate, forecasts from 0.2, mean forecast 0.2711500081",descriptive
+10,reliability bin 5,2,1,,,"runner code; observed up-rate, forecasts from 0.5, mean forecast 0.5577465956",descriptive
+10,reliability bin 6,2,0.5,,,"runner code; observed up-rate, forecasts from 0.6, mean forecast 0.669193833",descriptive
+10,reliability bin 7,2,0,,,"runner code; observed up-rate, forecasts from 0.7, mean forecast 0.7402335073",descriptive
+10,reliability bin 8,2,0.5,,,"runner code; observed up-rate, forecasts from 0.8, mean forecast 0.8578697086",descriptive
+10,reliability bin 9,8,0.25,,,"runner code; observed up-rate, forecasts from 0.9, mean forecast 0.9674628173",descriptive
+11,AUGRC,18,0.200617284,,,"runner code; confidence |ml_prob_up_raw - 0.5|, risk is call error",descriptive
+11,AUGRC under random abstention,18,0.1759259259,,,runner code; error rate x (n + 1) / (2 n),descriptive
+11,AUGRC gain over random abstention,18,-0.02469135802,,,"runner code; random minus observed, above zero is better; interval empty, k=1, fewer than 6 blocks",descriptive

@@ -109,3 +109,23 @@ def test_ignore_vuln_without_comment_fails(monkeypatch: pytest.MonkeyPatch) -> N
     _with_today(monkeypatch, date(2026, 12, 9))
     assert check_ignores(_SAMPLE[1:]) != []
     assert check_ignores(["      # GHSA-xxxx-yyyy-zzzz", _SAMPLE[1]]) != []
+
+
+def test_local_check_runs_the_audit_of_the_ci_job() -> None:
+    check = (Path(__file__).resolve().parents[1] / "tools" / "check.ps1").read_text(encoding="utf-8")
+    block = "\n".join(_job_block("audit"))
+    assert sorted(v.rstrip('"') for v in _IGNORE.findall(check)) == sorted(_IGNORE.findall(block))
+    assert "uvx pip-audit==2.10.1 --disable-pip --no-deps -r" in check and "pip-audit==2.10.1" in block
+    assert "uv export --locked --no-emit-project --all-extras --format requirements-txt" in check
+    assert "test_the_report_page_equals_the_committed_snapshot" in check
+
+
+def test_fresh_reproduce_takes_repo_and_ref() -> None:
+    script = (Path(__file__).resolve().parents[1] / "tools" / "fresh_reproduce.ps1").read_text(encoding="utf-8")
+    params = re.search(r"param\((.*?)\n\)", script, re.S)
+    assert params is not None
+    assert re.findall(r"\[string\]\$(\w+)", params.group(1)) == ["Repo", "Ref"]
+    assert script.count("Mandatory = $true") == 2
+    for needle in ("git clone --no-local", '".scratch"', "fresh-$stamp", "uv sync --frozen --extra dev"):
+        assert needle in script, needle
+    assert "reproduce.py --skip-control" in script and "RESULT: REPRODUCED" in script and "RESULT: STOP" in script

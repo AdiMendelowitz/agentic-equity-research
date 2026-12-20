@@ -21,7 +21,7 @@ overrides = [{ name = "numba", specifier = ">=0.63" }]
 
 [[package]]
 name = "agentic-equity-research"
-version = "0.3.2"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
@@ -57,9 +57,11 @@ dev = [
     { name = "mypy" },
     { name = "pandas-stubs" },
     { name = "pip-licenses" },
+    { name = "plotly" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
+    { name = "streamlit" },
     { name = "types-requests" },
 ]
 live = [
@@ -88,6 +90,7 @@ requires-dist = [
     { name = "pandas-stubs", marker = "extra == 'dev'" },
     { name = "pandas-ta", specifier = ">=0.3" },
     { name = "pip-licenses", marker = "extra == 'dev'", specifier = ">=5.0" },
+    { name = "plotly", marker = "extra == 'dev'", specifier = ">=5.24" },
     { name = "plotly", marker = "extra == 'live'", specifier = ">=5.24" },
     { name = "portalocker", specifier = ">=2.0" },
     { name = "pydantic", specifier = ">=2.9" },
@@ -101,6 +104,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.4" },
     { name = "scipy", specifier = ">=1.14" },
     { name = "statsmodels", specifier = ">=0.14" },
+    { name = "streamlit", marker = "extra == 'dev'", specifier = ">=1.40" },
     { name = "streamlit", marker = "extra == 'live'", specifier = ">=1.40" },
     { name = "types-requests", marker = "extra == 'dev'" },
     { name = "yfinance", specifier = ">=0.2.50" },

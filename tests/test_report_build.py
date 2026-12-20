@@ -176,7 +176,7 @@ def test_page_structure_is_accessible(page: _Page) -> None:
 
 
 def test_every_image_has_alt_text_and_ships_with_the_page(site: Path, page: _Page) -> None:
-    assert len(page.images) == len(build_report.FIGURES) + len(build_report.read_traceability())
+    assert len(page.images) == len(build_report.FIGURES) + len(build_report.svg_rows())
     for img in page.images:
         assert (img.get("alt") or "").strip()
         assert (site / str(img["src"])).is_file()
@@ -586,7 +586,7 @@ def test_correction_paragraph_quotes_the_corrected_row(site: Path) -> None:
 
 
 TRACE_FILE = ROOT / "docs" / "report" / "traceability.json"
-TRACE_SHA256 = "01c1d1b89aac00ab7e0838855b0255abd20a58e722e905c706d511c59e5dc950"
+TRACE_SHA256 = "b3714ed54bf693710aa7f3767a591b5f68218e98df6040b0ef88128e248d1d2a"
 TRACE_KEYS = {"figure", "data_files", "producing_function", "regeneration_command", "pinning_test", "report_section"}
 TRACE_FORBIDDEN = (re.compile(r":\d+"), re.compile(r"notes/"), re.compile(r"eval\.db"), re.compile(r"[A-Za-z]:\\"))
 WILSON_CASES = ((0, 10), (10, 10), (314, 629), (1, 2))
@@ -625,7 +625,10 @@ def test_traceability_rows_hold_exactly_the_six_keys() -> None:
 
 def test_traceability_names_resolve() -> None:
     for row in _trace_rows():
-        assert (ROOT / str(row["figure"])).is_file(), row["figure"]
+        figure_file, _, view = str(row["figure"]).partition("::")
+        assert (ROOT / figure_file).is_file(), row["figure"]
+        if view:
+            assert callable(getattr(_load_file("trace_view", ROOT / figure_file), view)), row["figure"]
         data_files = row["data_files"]
         assert isinstance(data_files, list)
         for data in data_files:
@@ -638,7 +641,7 @@ def test_traceability_names_resolve() -> None:
 
 
 def test_every_svg_has_exactly_one_traceability_row() -> None:
-    figures = [str(r["figure"]) for r in _trace_rows()]
+    figures = [str(r["figure"]) for r in _trace_rows() if str(r["figure"]).endswith(".svg")]
     on_disk = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "docs" / "img").glob("*.svg"))
     assert sorted(figures) == on_disk
     assert len(set(figures)) == len(figures)
@@ -855,6 +858,8 @@ def test_backtest_stage_calls_the_figure_a_private_performance_distribution(site
 def test_every_trace_figure_sits_in_its_stage_with_its_pinning_test(site: Path) -> None:
     stages = _stages(site)
     for row in _trace_rows():
+        if not str(row["figure"]).endswith(".svg"):
+            continue
         name = str(row["report_section"]).removeprefix("Life cycle: ").replace(" ", "-")
         stage = stages[name]
         assert f'src="img/{Path(str(row["figure"])).name}"' in stage
@@ -876,9 +881,12 @@ def test_lifecycle_section_refuses_an_unknown_stage(tmp_path: Path, monkeypatch:
         build_report.lifecycle_section()
 
 
-def test_stage_strip_links_every_stage_and_the_page_has_no_script(site: Path) -> None:
+def test_stage_strip_links_every_stage_and_scripts_stay_in_the_evaluation_section(site: Path) -> None:
     text = (site / "index.html").read_text(encoding="utf-8")
-    assert "<script" not in text.lower()
+    sources = re.findall(r"<script([^>]*)>", text)
+    assert [s for s in sources if "src=" in s] == [' src="plotly.min.js"']
+    assert "<script" not in text[: text.index('<section id="evaluation"')].lower()
+    assert "<script" not in text[text.index('<section id="lifecycle"') :].lower()
     links = re.findall(r'<nav id="stage-strip"[^>]*>.*?</nav>', text, re.S)
     assert len(links) == 1
     assert re.findall(r'href="#stage-([a-z-]+)"', links[0]) == list(STAGE_IDS)

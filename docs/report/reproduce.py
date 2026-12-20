@@ -2,7 +2,7 @@
 
 Usage: uv run python docs/report/reproduce.py [--skip-control] [--keep]
 
-Four steps, one output line per artefact (MATCH, DIFFERS or SKIPPED):
+Five steps, one output line per artefact (MATCH, DIFFERS or SKIPPED):
 
 1. Control v3: the pre-registered control is run again with the functions docs/report/run_control_v3.py calls,
    written to the scratch folder and compared byte for byte with docs/data/detection_curve_v3.csv.
@@ -11,7 +11,9 @@ Four steps, one output line per artefact (MATCH, DIFFERS or SKIPPED):
 3. Exploratory diagnostic: docs/report/explore_zero_signal_v3.py is run with --seeds 300 --start 2000, the
    arguments of the committed file, its summary redirected to the scratch folder, and the file is compared byte for
    byte with docs/data/exploratory_zero_signal_v3.csv. Slow, so --skip-control skips it with the control.
-4. Report: docs/report/build_report.py builds the page into <scratch>/site and the page is compared with the
+4. Traceability: every docs/report/traceability.json row must name a figure, view and data files that exist, and
+   every published figure (each SVG in docs/img and each view of docs/report/figures_plotly.py) must have a row.
+5. Report: docs/report/build_report.py builds the page into <scratch>/site and the page is compared with the
    committed docs/report/page_snapshot.html, after the commit and the Python version in the footer are masked.
    A change to the data or to the wording therefore needs a deliberate update of the snapshot.
 
@@ -29,6 +31,7 @@ import argparse
 import contextlib
 import importlib.util
 import io
+import json
 import re
 import shutil
 import sys
@@ -45,6 +48,7 @@ COMMITTED_IMG = ROOT / "docs" / "img"
 DATA_DIR = ROOT / "docs" / "data"
 COMMITTED_EXPLORATORY = DATA_DIR / "exploratory_zero_signal_v3.csv"
 PAGE_SNAPSHOT = REPORT_DIR / "page_snapshot.html"
+TRACE_FILE = REPORT_DIR / "traceability.json"
 
 MATCH = "MATCH"
 DIFFERS = "DIFFERS"
@@ -143,6 +147,27 @@ def check_exploratory(scratch: Path) -> str:
     return compare_files(out, COMMITTED_EXPLORATORY)
 
 
+def check_traceability(trace_file: Path = TRACE_FILE, img_dir: Path = COMMITTED_IMG) -> dict[str, str]:
+    """One status per traceability row (its figure, view and data files exist) and per published figure (it has a row)."""
+    rows = json.loads(trace_file.read_text(encoding="utf-8"))
+    views = load_module("figures_plotly", REPORT_DIR / "figures_plotly.py")
+    out: dict[str, str] = {}
+    named = {str(row["figure"]) for row in rows}
+    published = {f"docs/img/{p.name}" for p in img_dir.glob("*.svg")}
+    for stage in views.STAGES:
+        for view_fn, paths in views.stage_views(stage, DATA_DIR, DATA_DIR):
+            published.add(str(view_fn(*paths).layout.meta["trace_row"]))
+    for row in rows:
+        figure_file, _, view = str(row["figure"]).partition("::")
+        exists = (ROOT / figure_file).is_file() and (not view or callable(getattr(views, view, None)))
+        exists = exists and all((ROOT / str(name)).is_file() for name in row["data_files"])
+        exists = exists and str(row["figure"]) in published
+        out[f"traceability row {row['figure']}"] = MATCH if exists else DIFFERS
+    for figure in sorted(published):
+        out[f"traceability of {figure}"] = MATCH if figure in named else DIFFERS
+    return out
+
+
 def check_report(scratch: Path) -> str:
     """Build the report page into `<scratch>/site` and compare it with the committed snapshot."""
     module = load_module("build_report", REPORT_DIR / "build_report.py")
@@ -196,6 +221,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"figures: failed with {type(error).__name__}: {error}", file=sys.stderr)
             figures = {"docs/img": DIFFERS}
         results.extend((f"docs/img/{name}", status) for name, status in figures.items())
+        try:
+            results.extend(check_traceability().items())
+        except Exception as error:
+            print(f"traceability: failed with {type(error).__name__}: {error}", file=sys.stderr)
+            results.append(("traceability", DIFFERS))
         results.append(("report page", _guarded(lambda: check_report(scratch), "report")))
         results.extend((f"docs/data/{name}", PRIVATE_SKIP) for name in private_data_files())
     finally:

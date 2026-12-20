@@ -219,3 +219,37 @@ def test_the_exploratory_step_uses_the_arguments_of_the_committed_file() -> None
     committed = (ROOT / "docs" / "data" / "exploratory_zero_signal_v3.csv").read_text(encoding="utf-8")
     assert "seeds,300.0000" in committed and "first_seed,2000.0000" in committed
     assert reproduce.EXPLORATORY_ARGS == ["--seeds", "300", "--start", "2000", "--write"]
+
+
+def test_traceability_rows_and_published_figures_match_both_ways(tmp_path: Path) -> None:
+    import json
+
+    trace = ROOT / "docs" / "report" / "traceability.json"
+    assert set(reproduce.check_traceability().values()) == {"MATCH"}
+    rows = json.loads(trace.read_text(encoding="utf-8"))
+    dangling = tmp_path / "dangling.json"
+    dangling.write_text(json.dumps(rows + [{**rows[0], "figure": "docs/img/absent.svg"}]), encoding="utf-8")
+    assert reproduce.check_traceability(dangling)["traceability row docs/img/absent.svg"] == "DIFFERS"
+    missing = tmp_path / "missing.json"
+    missing.write_text(json.dumps([r for r in rows if not r["figure"].endswith("::fig_edge_bounds")]), encoding="utf-8")
+    result = reproduce.check_traceability(missing)
+    assert result["traceability of docs/report/figures_plotly.py::fig_edge_bounds"] == "DIFFERS"
+    svg_missing = tmp_path / "svg_missing.json"
+    svg_missing.write_text(json.dumps([r for r in rows if r["figure"] != "docs/img/ml_gate.svg"]), encoding="utf-8")
+    assert reproduce.check_traceability(svg_missing)["traceability of docs/img/ml_gate.svg"] == "DIFFERS"
+    retired = tmp_path / "retired.json"
+    retired.write_text(
+        json.dumps(rows + [{**rows[0], "figure": "docs/report/figures_plotly.py::finish"}]), encoding="utf-8"
+    )
+    assert reproduce.check_traceability(retired)["traceability row docs/report/figures_plotly.py::finish"] == "DIFFERS"
+
+
+def test_a_broken_traceability_row_fails_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(reproduce, "SCRATCH", tmp_path / "reproduce")
+    monkeypatch.setattr(reproduce, "check_figures", lambda scratch: {"one.svg": "MATCH"})
+    monkeypatch.setattr(reproduce, "check_report", lambda scratch: "MATCH")
+    monkeypatch.setattr(reproduce, "check_traceability", lambda: {"traceability of docs/img/x.svg": "DIFFERS"})
+    assert reproduce.main(["--skip-control"]) == 1
+    assert "DIFFERS  traceability of docs/img/x.svg" in capsys.readouterr().out

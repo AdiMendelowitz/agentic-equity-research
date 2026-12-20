@@ -29,6 +29,38 @@ The superiority tests compare each strength with 0.50, and the 0.03 margin appli
 
 **Recorded output.** 314 of 629 resolved calls were correct (0.499, 95% Wilson interval 0.460 to 0.538, assuming independent calls), counting one decision per ticker and day. Detecting 0.55 against 0.50 would need about 780 independent calls under a two-sided test at the 5% level with 80% power, by the normal approximation in `src/aer/evaluation/power.py`. A rule that always says down scores 350 of 629 (0.556) on the same calls. The ML gate predicted on 139 of 2,112 rows, and 64 of the 120 resolved predictions were correct (0.533, 95% Wilson interval 0.444 to 0.620). These recorded predictions carry the LightGBM member's direction when they were recorded with the two-model ensemble and the selected model's direction when recorded before it, while the control scores the calibrated ensemble. The figures were corrected on 17 November 2026.
 
+**Out-of-sample fold.** *Exploratory evaluation: one out-of-sample block, reported as bounds and descriptives; no hypothesis test is reported for this fold.* The fold holds 196 eligible called rows. The row 1 mean of the date-centred score is 0.0106, and means above 0.0456 are ruled out at 95 percent under D = 1, above 0.1213 under D = 10. These limits are sensitivity ranges under an assumed design effect and a normal approximation; with one block, their coverage has not been established. The hit rate is 0.515 (101 of 196), against 0.602 for always-down and an expected 0.570 for a class-matched random caller. The calls said up on 0.158 of rows while 0.398 of outcomes were up. On the 18 rows with a gate output the gate's Brier score is 0.472, its Brier skill against the base rate is -1.12 and its ROC-AUC is 0.417. The development fold's design effect of the row 1 score is 1.54 over 4 blocks, below the 6-block floor, so the contract labels it unreliable. Every figure here is read from `docs/data`.
+
+**Timeline (UTC).** Contract bytes final 2026-12-17 13:50 (sha256 763f3f3b0c501cb8c5f97cd7d8f954fea287b751994ffefb0e2139c547855576), maintainer-reported, not independently verifiable. First opening of the out-of-sample rows 2026-12-19 13:19:43, from the runner's access log, maintainer-reported. Public posting of the digest 2026-12-19 16:59:19, [issue 52](https://github.com/AdiMendelowitz/agentic-equity-research/issues/52). This is a privately specified evaluation plan with post-read public disclosure, not a publicly timestamped preregistration. The public issue documents when the digest was posted, not when the plan was final or when the rows were first opened.
+
+**Deviations and unresolved checks.**
+
+| Item | Kind | Consequence for interpretation |
+| --- | --- | --- |
+| The digest was posted after the out-of-sample rows were first opened. | timing disclosure | Nothing public fixes the plan before the read, so every out-of-sample result is exploratory. |
+| An earlier unpublished sizing paragraph (783 times an estimated design effect) was superseded by the contract's fixed D = 3, a value fixed before the digest that governs only the later study (it is in the contract's stopping rule). | analysis change or omission | The later study's size does not depend on any estimate from these data. |
+| The row 9 interval was not computed. | analysis change or omission | The gate-value differences are point estimates with no stated uncertainty. |
+| The pairing of rows with prices in the private run is not publicly verifiable. | verification limit | The outcomes rest on the private scoring run; the public check is the sha256 pins of the six files. |
+| Counts not in the public files: the development fold's denominator flow, and in the out-of-sample fold the calls before eligibility, the resolved count and the split of unresolvable rows by rule. | verification limit | Those steps of the flow cannot be checked against the published files. |
+
+## Leakage
+
+One row per item of the leakage taxonomy of Kapoor and Narayanan (Patterns 4(9), 2023).
+
+| Item | Status | Evidence | Argument |
+| --- | --- | --- | --- |
+| L1.1 No clean separation of training and test data | tested | `tests/test_models_fixes.py::test_no_holdout_or_gap_row_is_used_for_fitting` | The holdout block and the purge gap never reach a fit. |
+| L1.1 Separation of the two evaluation folds | private record, not published | private record, not published | The folds are split by write time before any outcome is read, and the runner checks the input hashes before opening a row; its log is private. |
+| L1.2 Pre-processing on training and test data together | not verified | `tests/test_models_fixes.py::test_changing_gap_and_holdout_rows_changes_nothing_that_is_fitted` | The holdout cannot move a fitted scaler, but no test pins that the scaler is refitted inside each cross-validation fold. |
+| L1.3 Feature selection on training and test data | not applicable | `src/aer/ml/constants.py` (`FEATURE_COLS`) | The feature list is fixed in code; nothing selects features from data. |
+| L1.4 Duplicates | tested | `tests/test_evaluation.py::test_init_db_refuses_a_store_with_duplicates_and_leaves_it_unchanged` | The store refuses a second row for a ticker-day, and the scoring counts duplicate ticker-sessions (none in the out-of-sample fold). |
+| L2 Illegitimate features | tested | `tests/ml/test_leakage.py::test_features_do_not_depend_on_future_bars` | Every feature is computed from bars up to its row; two Ichimoku columns are excluded for this reason. |
+| L2 LLM look-ahead | not verified | private record, not published | The store records no model id per call, so a model's training cutoff cannot be compared with the brief dates; a model that saw later prices could carry outcome knowledge. |
+| L3.1 Temporal leakage | tested | `tests/ml/test_leakage.py::test_label_is_forward_return_at_horizon`, `tests/test_scoring.py::test_base_rate_pool_is_past_only_over_both_folds_and_needs_twenty_rows` | Labels look forward only to their horizon, and the past up-rate benchmark uses rows resolved before the brief date. |
+| L3.2 Non-independence between training and test (ML folds) | tested | `tests/ml/test_leakage.py::test_purge_gap_geometry` | A 10-bar purge gap separates folds whose labels span 5 bars. |
+| L3.2 Non-independence between the evaluation folds | not verified | not verified | The folds are split by write time, so the 5-session labels of the last development rows can overlap the first out-of-sample rows; the effect was not measured. |
+| L3.3 Sampling bias in the test distribution | not verified | `docs/prereg/eval-contract-v1.md` (universe) | The 51 names were chosen by the author and the selection date was not recorded, so results hold for these names only. |
+
 ## Effective configuration
 
 The LightGBM classifier sets `subsample=1.0` and leaves `subsample_freq` at 0, so every tree is grown on all training rows. Earlier releases set `subsample=0.8`, which LightGBM ignores while `subsample_freq` is 0, its documented default. No fit in this repository, the pre-registered control included, used row subsampling, and the change to 1.0 moves no fitted model and no published figure. `tests/ml/test_lgbm_config.py` pins both settings and checks that a fit with `subsample=0.5` and no frequency grows the same trees as the stated configuration.

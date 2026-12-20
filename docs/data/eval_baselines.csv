@@ -1,0 +1,8 @@
+baseline,n_rows,n_correct
+call,196,101
+always_up,196,78
+always_down,196,118
+momentum,196,99
+base_rate,196,113
+same_rate_random,196,102.0816327
+class_matched_random,196,111.6734694

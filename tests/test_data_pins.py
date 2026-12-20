@@ -10,6 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "docs" / "data"
 
+# The six scored evaluation files are scored offline from private inputs; these pins are their only public check.
 # Hashed with CRLF replaced by LF: .gitattributes sets eol=lf, so a Windows working tree can hold CRLF where a CI
 # checkout holds LF. A change to a pinned file is a data correction; its new value lands with the dated correction note.
 PINS = {
@@ -17,9 +18,15 @@ PINS = {
     "detection_curve_run1.csv": "202713abf67d50cc8b18c677ff62552118959b29324ee67b4f9aa55eb6868ce3",
     "detection_curve_v3.csv": "0a50a1d5272254ca935deb3e41ddadd87e82e5724a0a5c70ac1ded32def3b9f2",
     "eval_backtest_sharpe.csv": "2d141a345586dce7f13fbafbc678e1bd1504c7c24311400849a42c8645d29eda",
+    "eval_baselines.csv": "87bf8a7c7f3ad4ecc7cfa990a4e51cd39885aca18fe0cb63aeb3b35c9dfc0547",
     "eval_calibration.csv": "bc7b05b5e6e2c5221ee19c05bc1bb14ebf5d801a61b6b57f0b21e6cc6dc05d6b",
+    "eval_contract_rows.csv": "e3fa1b0960df993474a91cccdcd0ab40c2685b393138cf286deb5c3d87d584ba",
+    "eval_design_effect.csv": "330bd5f9508b6f2b8be7a0f5244b2902576c39cec734e54477295687bedd28c8",
+    "eval_edge_bounds.csv": "ba12fb82c61ea29a091c81e3e8ff2bdac90b1ce238fcb91aff3a53bd126859bb",
+    "eval_gate_value.csv": "13a7531520bfbec9d680844221f395a9c7f3a17c23c7b40902b465e3953e2890",
     "eval_ml_gate.csv": "9ef46be9d28817b1bcc24859db35f7788d58047d743f9936d32532a334f34ff4",
     "eval_recommendation.csv": "65de7817226e5bd084b39baf19644b2dc946f7c33c46b9324d909d991b748afd",
+    "eval_risk_coverage.csv": "c778382b38a0db946335e9218b2cf007891d29f88ee9d98c13ad690d44af040d",
     "eval_sample.csv": "c75b3c054ddac84b96626b3dd8c7aee2722e9cd2564f58fac0e37dcfe53ef7c7",
     "exploratory_zero_signal_v3.csv": "d9fc262968f8ddd860ef6118c56c41a8b1f5541b21f9e0f57887003d593a8e17",
     "llm_usage.jsonl": "d5c7eddc6c30a4075f8d4123ea1e40d46dd2ccd1d22e105857c0883b2249aff3",
