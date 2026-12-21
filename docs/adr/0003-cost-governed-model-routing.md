@@ -1,5 +1,10 @@
 # ADR 0003: Cost-governed model routing
 
+| Field | Value |
+| :-- | :-- |
+| Status | Accepted |
+| Date | 2026-11-17 |
+
 ## Status
 
 Accepted

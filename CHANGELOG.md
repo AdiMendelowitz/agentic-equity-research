@@ -2,6 +2,24 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.4.3 (21 December 2026)
+
+Changed
+- The README is a front page of under 1,600 words. It opens with a banner, keeps the answer table, the ML section, the hero figure, the version 3 control figure and the quick start, and adds a section on model routing with a token table read from the usage ledger and a one-diagram summary of the pipeline. Two new pages hold the rest.
+- The out-of-sample results, the control tables and earlier controls, the development sample, the contract timeline, the digest to verify and every known limit moved word for word to `docs/evaluation.md`. The full pipeline, the routing cascade, the release path and the list of tests moved word for word to `docs/architecture.md`.
+- Every figure is built in a light and a dark version from two palettes on a navy, cyan, violet and salmon scheme, and every figure embed in the README and the evaluation page offers both through a `<picture>` element. The light figures keep an opaque white background and the dark figures are transparent. Reference lines are drawn dashed in ink instead of red.
+- Every diagram has an accessible title and description.
+- The data card opens with a table of what a reader can inspect, replay and not verify for the synthetic control, the public aggregates and the private inputs, and folds its file table. Each decision record, the decision index and the lessons page open with a table of status and date.
+- The tests that read the README now read the page that holds the text, with the same literals and headings. The Mermaid and image tests assert exact counts across the README and the two pages.
+
+Added
+- `docs/evaluation.md` and `docs/architecture.md`.
+- `docs/img/banner.svg`, a README banner built by `build_figures.py` as plain SVG text with every figure in it computed from `docs/data`, and a test that checks each quote.
+- `*.dark.svg` partners for every figure, each with a traceability row.
+- `tests/test_docs_links.py`, which requires the README to link to both pages and every relative link in tracked markdown to resolve.
+- `tests/test_docs_design.py`, which guards the README word budget, the banned characters, the alt text, the dark sources, the single heading, the diagram titles and the token table.
+- Version 0.4.3 in `pyproject.toml` and `CITATION.cff`.
+
 ## 0.4.2 (20 December 2026)
 
 Changed

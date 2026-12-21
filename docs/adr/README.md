@@ -1,5 +1,10 @@
 # Architecture decision records
 
+| Field | Value |
+| :-- | :-- |
+| Status | Index of records |
+| Date | 2026-11-17 |
+
 Each record names the tests that enforce it.
 
 | Record | Decision | Status |

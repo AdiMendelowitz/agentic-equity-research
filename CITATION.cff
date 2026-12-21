@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: "Mendelowitz"
     given-names: "Adi"
-version: "0.4.2"
-date-released: "2026-12-20"
+version: "0.4.3"
+date-released: "2026-12-21"
 license: MIT
 repository-code: "https://github.com/AdiMendelowitz/agentic-equity-research"
 url: "https://adimendelowitz.dev"

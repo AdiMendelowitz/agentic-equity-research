@@ -1,5 +1,10 @@
 # Lessons from a first system
 
+| Field | Value |
+| :-- | :-- |
+| Status | Maintained notes |
+| Date | 2026-11-11 |
+
 These notes record what a first system taught, grouped by the six capabilities in this repository and then by cross-cutting practice. Each lesson names the test or check that enforces it. Where no enforcing check exists yet, the entry says Planned and states what it will check.
 
 <p align="center"><img src="../diagrams/lessons-map.svg" alt="Each capability mapped to the tests that check it" width="520"></p>

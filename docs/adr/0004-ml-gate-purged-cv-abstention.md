@@ -1,5 +1,10 @@
 # ADR 0004: ML gate with purged cross-validation and abstention
 
+| Field | Value |
+| :-- | :-- |
+| Status | Accepted |
+| Date | 2026-11-17 |
+
 ## Status
 
 Accepted

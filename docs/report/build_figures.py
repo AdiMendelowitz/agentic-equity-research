@@ -52,16 +52,66 @@ from aer.demo.prereg_v3 import ALPHA, DELTA, SIGNALS  # noqa: E402
 from aer.ml.constants import CV_TEST_SIZE_BARS, MIN_TRAINING_BARS, N_CV_SPLITS, PURGE_GAP_BARS  # noqa: E402
 from aer.ml.models import _split_cv_holdout  # noqa: E402
 
-# The first five colours are the report's; purple and green match the README diagrams.
-PALETTE = {
-    "blue": "#4C78A8",
-    "orange": "#C08A4A",
-    "vermillion": "#B5604F",
-    "grey": "#8A94A3",
-    "dark": "#374151",
-    "purple": "#7A6AA6",
-    "green": "#4E8F6E",
+# Palettes for the two GitHub themes on a navy, cyan, violet and salmon scheme: blue is the model and main series
+# (cyan), purple and green the LLM side, seeds, holdout and free providers (violet), orange paid and money (salmon).
+# Ruby is not a series colour, so "vermillion" is the ink colour and reference lines are drawn dashed. Text uses only
+# "dark" and "grey"; the other keys colour marks.
+PALETTES = {
+    "light": {
+        "blue": "#0891B2",
+        "orange": "#C2603A",
+        "vermillion": "#24292F",
+        "grey": "#57606A",
+        "dark": "#24292F",
+        "purple": "#7C3AED",
+        "green": "#7C3AED",
+        "gap": "#D9DCE1",
+    },
+    "dark": {
+        "blue": "#0EA5E9",
+        "orange": "#D9774E",
+        "vermillion": "#E8ECF5",
+        "grey": "#7D89A6",
+        "dark": "#E8ECF5",
+        "purple": "#8B5CF6",
+        "green": "#8B5CF6",
+        "gap": "#444C56",
+    },
 }
+PALETTE = dict(PALETTES["light"])
+DARK_SUFFIX = ".dark.svg"
+
+
+def apply_theme(name: str) -> None:
+    """Switch the palette and the matplotlib text, axis and background colours; the dark theme is transparent."""
+    PALETTE.update(PALETTES[name])
+    ink, muted = PALETTE["dark"], PALETTE["grey"]
+    ground = "none" if name == "dark" else "#FFFFFF"
+    matplotlib.rcParams.update(
+        {
+            "text.color": ink,
+            "axes.labelcolor": ink,
+            "axes.titlecolor": ink,
+            "axes.edgecolor": muted,
+            "xtick.color": muted,
+            "ytick.color": muted,
+            "xtick.labelcolor": ink,
+            "ytick.labelcolor": ink,
+            "grid.color": muted,
+            "legend.labelcolor": ink,
+            "figure.facecolor": ground,
+            "axes.facecolor": ground,
+            "savefig.facecolor": ground,
+            "savefig.edgecolor": "none",
+        }
+    )
+
+
+def dark_name(name: str) -> str:
+    return name.removesuffix(".svg") + DARK_SUFFIX
+
+
+apply_theme("light")
 MIN_N = 10
 Z95 = 1.959963984540054
 FOOTER = "Whole-sample aggregates; no ticker, week or date dimension is published."
@@ -247,7 +297,9 @@ def fig_calibration() -> Figure:
     fig, ax = plt.subplots(figsize=(6.8, 4.4))
     handles = [reference_line(ax)]
     if numeric:
-        (ident,) = ax.plot([0, 1], [0, 1], color=PALETTE["vermillion"], linewidth=1.2, label="perfect calibration")
+        (ident,) = ax.plot(
+            [0, 1], [0, 1], color=PALETTE["vermillion"], linewidth=1.2, linestyle="-.", label="perfect calibration"
+        )
         handles.append(ident)
     else:
         ax.set_xticks(xs, labels)
@@ -395,7 +447,7 @@ def fig_llm() -> Figure:
         ys,
         [totals[k][2] for k in names],
         left=[totals[k][1] for k in names],
-        color=PALETTE["vermillion"],
+        color=PALETTE["purple"],
         label="output tokens",
     )
     for y, k in zip(ys, names, strict=True):
@@ -453,7 +505,9 @@ def fig_detection() -> Figure:
         )
     rho2 = [18 * s * s / (5 + 21 * s * s + 2 * math.sqrt(10) * s) for s in signals]
     ceiling = [0.5 + math.asin(math.sqrt(v)) / math.pi for v in rho2]
-    (oracle_line,) = ax.plot(signals, oracle_means, color=PALETTE["vermillion"], linewidth=1.4, label="oracle")
+    (oracle_line,) = ax.plot(
+        signals, oracle_means, color=PALETTE["vermillion"], linewidth=1.4, linestyle="-.", label="oracle"
+    )
     (ceiling_line,) = ax.plot(
         signals, ceiling, color=PALETTE["orange"], linewidth=1.4, linestyle=":", label="analytic ceiling"
     )
@@ -568,7 +622,7 @@ def draw_v3(ax: Axes, points: list[V3Point], compact: bool) -> list[Artist]:
                 fontsize=9,
                 color=PALETTE["dark"],
             )
-    (oracle_line,) = ax.plot(xs, [p.oracle for p in points], color=PALETTE["vermillion"], linewidth=1.4)
+    (oracle_line,) = ax.plot(xs, [p.oracle for p in points], color=PALETTE["vermillion"], linewidth=1.4, linestyle="-.")
     oracle_line.set_label("oracle on the true conditional mean")
     seeds = Line2D([], [], marker="o", color=PALETTE["purple"], alpha=0.5, linestyle="none", label="one seed")
     mean = Line2D(
@@ -616,7 +670,7 @@ def cv_layout(n_rows: int) -> tuple[list[tuple[range, range]], range, range]:
 def fig_cv_geometry() -> Figure:
     n_rows = MIN_TRAINING_BARS
     folds, cv_block, holdout = cv_layout(n_rows)
-    colours = {"train": PALETTE["blue"], "gap": "#D9DCE1", "valid": PALETTE["orange"], "holdout": PALETTE["green"]}
+    colours = {"train": PALETTE["blue"], "gap": PALETTE["gap"], "valid": PALETTE["orange"], "holdout": PALETTE["green"]}
     fig, ax = plt.subplots(figsize=(8.4, 3.9))
     labels: list[tuple[int, str]] = []
     for i, (train, valid) in enumerate(folds):
@@ -706,6 +760,94 @@ def fig_hero() -> Figure:
     return fig
 
 
+BANNER_NAME = "banner.svg"
+MONO = "'JetBrains Mono', Consolas, monospace"
+SANS = "Inter, 'Segoe UI', Arial, sans-serif"
+BANNER_ALT = (
+    "Agentic Equity Research. A ticker strip of five headline figures above the title and a signal-strength slider"
+)
+
+
+def baseline_counts() -> dict[str, tuple[int, int]]:
+    """Correct rows and eligible rows per baseline in the out-of-sample fold, from eval_baselines.csv."""
+    path = DATA_DIR / "eval_baselines.csv"
+    if not path.is_file():
+        fail(f"missing data file {path.relative_to(ROOT).as_posix()}")
+    rows = csv.DictReader(path.read_text(encoding="utf-8").splitlines())
+    return {r["baseline"]: (round(float(r["n_correct"])), int(r["n_rows"])) for r in rows}
+
+
+def usage_totals() -> tuple[int, int, int, int]:
+    """Free calls, all calls, paid tokens and all tokens over the logged runs; the paid provider is anthropic."""
+    _, entries = read_llm_models()
+    calls = [(e["provider"], int(str(e["calls"]))) for e in entries]
+    tokens = [(e["provider"], int(str(e["in_tokens"])) + int(str(e["out_tokens"]))) for e in entries]
+    free = sum(n for provider, n in calls if provider != "anthropic")
+    paid_tokens = sum(n for provider, n in tokens if provider == "anthropic")
+    return free, sum(n for _, n in calls), paid_tokens, sum(n for _, n in tokens)
+
+
+def banner_quotes() -> list[tuple[str, str, str, str]]:
+    """Label, value, change line and the glyph colour key for each ticker quote, all computed from docs/data."""
+    top = max(v3_points(), key=lambda p: p.signal)
+    control = round(top.mean, 3)
+    counts = baseline_counts()
+    oos, oos_n = counts["call"]
+    down, down_n = counts["always_down"]
+    dev, down_dev, _, dev_n = rule_baselines()
+    free, calls, paid_tokens, tokens = usage_totals()
+    oos_hit, oos_down = round(oos / oos_n, 3), round(down / down_n, 3)
+    dev_hit, dev_down = round(dev / dev_n, 3), round(down_dev / dev_n, 3)
+    return [
+        ("CTRL.V3", f"{control:.3f}", f"&#9650; {control - 0.5:.3f} vs chance", "cyan"),
+        ("OOS.HIT", f"{oos_hit:.3f}", f"&#9660; {oos_down - oos_hit:.3f} vs always down", "ruby"),
+        ("DEV.HIT", f"{dev_hit:.3f}", f"&#9660; {dev_down - dev_hit:.3f} vs always down", "ruby"),
+        ("LLM.FREE", f"{100 * free / calls:.0f}%", f"{free:,} of {calls:,} calls", "cyan"),
+        (
+            "TOK.PAID",
+            f"{100 * paid_tokens / tokens:.1f}%",
+            f"{paid_tokens / 1e6:.2f}M of {tokens / 1e6:.2f}M tokens",
+            "salmon",
+        ),
+    ]
+
+
+def fig_banner() -> str:
+    """The README banner as plain SVG text: five quotes, the title, the claim and the signal-strength slider."""
+    colour = {"cyan": "#0EA5E9", "ruby": "#E5685A", "salmon": "#D9774E"}
+    top = max(v3_points(), key=lambda p: p.signal)
+    quotes = "".join(
+        f'<text x="{40 + 188 * i}" y="58" font-size="13" fill="#7D89A6">{label}</text>'
+        f'<text x="{40 + 188 * i}" y="82" font-size="20" fill="#F2F4FA">{value}</text>'
+        f'<text x="{40 + 188 * i}" y="102" font-size="12" fill="{colour[key]}">{change}</text>'
+        for i, (label, value, change, key) in enumerate(banner_quotes())
+    )
+    thumb = 40 + 360 * top.signal / max(SIGNALS)
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="330" viewBox="0 0 1000 330" role="img" '
+        f'aria-label="{BANNER_ALT}">\n'
+        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1424"/>'
+        '<stop offset="1" stop-color="#14203A"/></linearGradient>'
+        '<linearGradient id="c" x1="0" x2="1"><stop offset="0" stop-color="#0EA5E9"/>'
+        '<stop offset="1" stop-color="#8B5CF6"/></linearGradient></defs>\n'
+        '<rect width="1000" height="330" rx="14" fill="url(#g)"/>\n'
+        '<rect x="0" y="0" width="1000" height="5" rx="2" fill="#D9774E"/>\n'
+        f'<g font-family="{MONO}">{quotes}</g>\n'
+        '<line x1="40" y1="122" x2="960" y2="122" stroke="#24324F"/>\n'
+        f'<g font-family="{SANS}">\n'
+        '<text x="40" y="182" font-size="42" font-weight="600" fill="#F2F4FA">Agentic Equity Research</text>\n'
+        '<text x="40" y="216" font-size="17" fill="#A9B4CC">A leakage-tested ML harness for five-day equity forecasts.</text>\n'
+        '<text x="40" y="240" font-size="17" fill="#A9B4CC">It finds a planted signal. On real calls it finds none it can '
+        "tell apart from chance.</text>\n"
+        '<text x="40" y="284" font-size="12" fill="#7D89A6">injected signal strength s</text>\n'
+        '<rect x="40" y="299" width="360" height="6" rx="3" fill="#24324F"/>\n'
+        f'<rect x="40" y="299" width="{thumb - 40:g}" height="6" rx="3" fill="url(#c)"/>\n'
+        f'<circle cx="{thumb:g}" cy="302" r="10" fill="#F2F4FA" stroke="#8B5CF6" stroke-width="3"/>\n'
+        f'<text x="{thumb + 20:g}" y="306" font-size="13" fill="#F2F4FA">{top.signal:g}, balanced accuracy '
+        f"{top.mean:.3f}</text></g>\n</svg>\n"
+    )
+
+
 FIGURES: tuple[tuple[str, Callable[[], Figure]], ...] = (
     ("calibration.svg", fig_calibration),
     ("recommendation_hit_rate.svg", fig_recommendation),
@@ -735,8 +877,15 @@ def main(argv: list[str] | None = None) -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     if not (DATA_DIR / "detection_curve.csv").is_file():
         print("detection_curve.svg skipped: docs/data/detection_curve.csv is absent (run docs/report/run_control.py)")
-    for name, build in FIGURES:
-        print(f"{name} {save(build(), args.out / name)}")
+    try:
+        for name, build in FIGURES:
+            for theme, target in (("light", name), ("dark", dark_name(name))):
+                apply_theme(theme)
+                print(f"{target} {save(build(), args.out / target)}")
+        (args.out / BANNER_NAME).write_text(fig_banner(), encoding="utf-8", newline="\n")
+        print(BANNER_NAME)
+    finally:
+        apply_theme("light")
     return 0
 
 

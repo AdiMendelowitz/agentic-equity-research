@@ -945,7 +945,11 @@ def figure_alt(name: str) -> str:
 
 
 def svg_rows() -> list[dict[str, Any]]:
-    return [r for r in read_traceability() if str(r["figure"]).endswith(".svg")]
+    return [
+        r
+        for r in read_traceability()
+        if str(r["figure"]).endswith(".svg") and not str(r["figure"]).endswith((".dark.svg", "/banner.svg"))
+    ]
 
 
 def lifecycle_figures() -> list[str]:

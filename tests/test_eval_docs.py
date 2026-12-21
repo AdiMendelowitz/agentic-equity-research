@@ -1,4 +1,4 @@
-"""The published contract is pinned, and every out-of-sample number in the README and the model card is read from
+"""The published contract is pinned, and every out-of-sample number in the evaluation page and the model card is read from
 docs/data or the contract."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "docs" / "data"
 CONTRACT = ROOT / "docs" / "prereg" / "eval-contract-v1.md"
 CONTRACT_SHA256 = "763f3f3b0c501cb8c5f97cd7d8f954fea287b751994ffefb0e2139c547855576"
-README = (ROOT / "README.md").read_text(encoding="utf-8")
+EVALUATION = (ROOT / "docs" / "evaluation.md").read_text(encoding="utf-8")
 MODEL_CARD = (ROOT / "docs" / "cards" / "model-card.md").read_text(encoding="utf-8")
 CHANGELOG = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
 ASSUMED_CALLS_PER_WEEK = (26, 13)
@@ -82,7 +82,7 @@ def test_published_contract_is_the_hashed_one() -> None:
 
 
 def test_readme_results_quote_the_published_numbers_under_the_banner() -> None:
-    glance = _section(README, "## Results at a glance")
+    glance = _section(EVALUATION, "## Results at a glance")
     assert glance.index(fp.EVAL_BANNER) < glance.index("row 1 mean")
     for number in [*_expected_numbers(), *_readme_counts()]:
         assert number in glance, number
@@ -93,7 +93,7 @@ def test_readme_results_quote_the_published_numbers_under_the_banner() -> None:
 
 
 def test_readme_evaluation_carries_the_timeline_digest_and_reproducibility_statement() -> None:
-    found = _section(README, "## What the evaluation found")
+    found = _section(EVALUATION, "## What the evaluation found")
     assert found.index(fp.EVAL_BANNER) < found.index("### Development sample")
     assert "issues/52" in found and "16:59:19 UTC" in found and "13:19:43 UTC" in found
     assert "both maintainer-reported and not independently verifiable" in found
@@ -119,7 +119,7 @@ def test_later_study_weeks_follow_from_the_contract_minimum() -> None:
         f"At an assumed {ASSUMED_CALLS_PER_WEEK[0]} resolved calls a week (an assumption of this paragraph, not of the "
         f"contract) that takes about {fast} weeks; at {ASSUMED_CALLS_PER_WEEK[1]}, about {slow}."
     )
-    later = _section(README, "## What the evaluation found")
+    later = _section(EVALUATION, "## What the evaluation found")
     assert sentence in later
     assert "at least 20 blocks of 20 sessions" in later and f"at least {minimum:,} eligible calls" in later
     assert "at least K blocks" in later
@@ -172,7 +172,7 @@ def test_readme_development_sample_literals_come_from_the_published_aggregates()
     correct = sum(int(r["n_synth_correct"]) for r in rec.values())
     hold = int(rec["HOLD"]["n_rows"])
     assert resolved == sample["resolved_rows"] and actionable + hold == sample["brief_days"]
-    found = _section(README, "## What the evaluation found")
+    found = _section(EVALUATION, "## What the evaluation found")
     for literal in (
         f"Of {sample['brief_days']:,} ticker-days across {sample['tickers']} tickers, {resolved} were resolved",
         f"{correct} of those were correct, an accuracy on resolved actionable calls of {correct / resolved:.3f}",
@@ -203,7 +203,7 @@ def test_changelog_literals_match_the_constants_and_the_data_files() -> None:
 
 
 def test_readme_gives_the_fresh_clone_command_and_its_last_line_and_a_short_supports_box() -> None:
-    found = _section(README, "## What the evaluation found")
+    found = _section(EVALUATION, "## What the evaluation found")
     command = re.search(r"```powershell\n(powershell -NoProfile -File tools\\fresh_reproduce\.ps1 .*)\n```", found)
     assert command is not None
     script = (ROOT / "tools" / "fresh_reproduce.ps1").read_text(encoding="utf-8")

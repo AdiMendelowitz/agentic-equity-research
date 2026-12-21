@@ -16,6 +16,15 @@ from aer.ml.constants import CV_TEST_SIZE_BARS, MIN_TRAINING_BARS, N_CV_SPLITS, 
 
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+PAGES = {
+    name: (ROOT / name).read_text(encoding="utf-8")
+    for name in ("README.md", "docs/evaluation.md", "docs/architecture.md")
+}
+MARKDOWN = [ROOT / "README.md", ROOT / "CHANGELOG.md", *sorted((ROOT / "docs").rglob("*.md"))]
+EXPECTED_MERMAID = {"README.md": 2, "docs/evaluation.md": 2, "docs/architecture.md": 3}
+EXPECTED_IMAGES = {"README.md": 3, "docs/evaluation.md": 3, "docs/architecture.md": 0}  # figures shown as pictures
+LOCAL_IMG = r'<img src="(?!https?:)([^"]+)"'
+BANNERS = {"README.md": 1, "docs/evaluation.md": 0, "docs/architecture.md": 0}  # the H1 banner is a single image
 
 
 def _load() -> ModuleType:
@@ -81,15 +90,39 @@ def test_new_figures_are_in_the_build() -> None:
 
 
 def test_every_image_the_readme_embeds_is_committed() -> None:
-    paths = re.findall(r'<img src="([^"]+)"', README)
-    assert paths
-    for path in paths:
-        assert (ROOT / path).is_file(), path
+    embedded = 0
+    for md in MARKDOWN:
+        text = md.read_text(encoding="utf-8")
+        paths = re.findall(LOCAL_IMG, text) + re.findall(r'srcset="([^"]+)"', text)
+        embedded += len(paths)
+        for path in paths:
+            assert (md.parent / path).is_file(), (md.name, path)
+    assert embedded >= 2 * sum(EXPECTED_IMAGES.values()) + 1
+
+
+def test_every_figure_embed_is_a_picture_with_a_dark_source() -> None:
+    for name, expected in EXPECTED_IMAGES.items():
+        text = PAGES[name]
+        assert len(re.findall(LOCAL_IMG, text)) == expected + BANNERS[name], name
+        assert len(re.findall(r"<picture>", text)) == expected, name
+        for light in re.findall(r'<img src="(?!https?:)([^"]+)\.svg"', text):
+            if light.endswith("banner"):
+                continue
+            assert f'media="(prefers-color-scheme: dark)" srcset="{light}.dark.svg"' in text, light
+
+
+def _mermaid_blocks() -> list[str]:
+    blocks = []
+    for name, expected in EXPECTED_MERMAID.items():
+        found = re.findall(r"```mermaid\n(.*?)```", PAGES[name], flags=re.DOTALL)
+        assert len(found) == expected, name
+        blocks += found
+    return blocks
 
 
 def test_readme_flowcharts_use_flowchart_shapes() -> None:
-    blocks = re.findall(r"```mermaid\n(.*?)```", README, flags=re.DOTALL)
-    assert len(blocks) >= 4
+    blocks = _mermaid_blocks()
+    assert len(blocks) == sum(EXPECTED_MERMAID.values())
     for block in blocks:
         assert "flowchart" in block
         assert "classDef" in block
@@ -103,8 +136,7 @@ NODE_WITH_SHAPE = re.compile(rf"(?:^\s*|{EDGE})(\w+)\s*[\[\(\{{]", re.M)
 
 
 def test_readme_flowcharts_use_no_keyword_as_a_node_id() -> None:
-    blocks = re.findall(r"```mermaid\n(.*?)```", README, flags=re.DOTALL)
-    for block in blocks:
+    for block in _mermaid_blocks():
         ids = set(NODE_WITH_SHAPE.findall(block))
         ids |= {i for line in re.findall(r"^\s*class (\S+) \w+$", block, re.M) for i in line.split(",")}
         assert not ids & MERMAID_KEYWORDS, sorted(ids & MERMAID_KEYWORDS)

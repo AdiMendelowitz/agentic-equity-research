@@ -1,5 +1,10 @@
 # ADR 0005: Evaluation unit and pre-registration
 
+| Field | Value |
+| :-- | :-- |
+| Status | Accepted |
+| Date | 2026-11-17 |
+
 ## Status
 
 Accepted

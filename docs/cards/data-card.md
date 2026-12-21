@@ -2,6 +2,17 @@
 
 This card describes the files in `docs/data`, in the spirit of Datasheets for Datasets (Gebru et al.). It is a research demonstration and not investment advice.
 
+## At a glance
+
+| Provenance | What a reader can inspect | What a reader can replay | What a reader cannot verify |
+| --- | --- | --- | --- |
+| Synthetic control (`detection_curve*.csv`, `exploratory_zero_signal_v3.csv`) | Every seed and signal strength, row by row | Control version 3 and the exploratory diagnostic, with `uv run python docs/report/reproduce.py` | That the control version 2 pilot matches the current code, which differs in all 60 rows |
+| Public aggregate CSVs (`eval_*`, `run_history.csv`, `llm_usage.jsonl`) | Whole-sample counts, with SHA-256 values pinned in tests | The figures and the report page, rebuilt from these files | That the counts match the private store they were extracted from |
+| Private raw inputs (briefs, outcomes, call-to-price pairing) | Nothing, because none of it is published | Nothing | The scoring itself, which the public build does not rerun |
+
+<details>
+<summary>1. The files in <code>docs/data</code>, one row each</summary>
+
 ## Contents of `docs/data`
 
 | File | Rows (excluding header) | Holds |
@@ -19,6 +30,8 @@ This card describes the files in `docs/data`, in the spirit of Datasheets for Da
 | `exploratory_zero_signal_v3.csv` | 14 | Summary of an exploratory diagnostic at zero signal, as metric and value pairs |
 
 The control files carry one row per seed and signal strength. Version 3 records the signal, seed, whether the gate passed, the model used, the cross-validation F1 mean and standard deviation, balanced accuracy of the two-model ensemble, scored on every seed whether or not the gate passed, and of the oracle, the holdout Brier score of the ensemble, the majority-class accuracy, the label base rate and the number of out-of-sample rows. One row of `detection_curve_v3.csv` was corrected on 22 November 2026 (package version 0.1.5); the correction and the specification it leaves frozen are described in `docs/prereg/control-v3-deviations.md`, which sits beside `docs/prereg/control-v3.md` and is not a data file.
+
+</details>
 
 ## Unit of analysis
 

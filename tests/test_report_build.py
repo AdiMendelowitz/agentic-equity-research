@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from aer.demo.control_v3 import CellV3, analyse  # noqa: E402
 
 DATA_DIR = ROOT / "docs" / "data"
-README_TEXT = (ROOT / "README.md").read_text(encoding="utf-8")
+EVALUATION_TEXT = (ROOT / "docs" / "evaluation.md").read_text(encoding="utf-8")
 MODEL_CARD_TEXT = (ROOT / "docs" / "cards" / "model-card.md").read_text(encoding="utf-8")
 DATA_CARD_TEXT = (ROOT / "docs" / "cards" / "data-card.md").read_text(encoding="utf-8")
 T_975_19 = 2.093024
@@ -586,7 +586,7 @@ def test_correction_paragraph_quotes_the_corrected_row(site: Path) -> None:
 
 
 TRACE_FILE = ROOT / "docs" / "report" / "traceability.json"
-TRACE_SHA256 = "b3714ed54bf693710aa7f3767a591b5f68218e98df6040b0ef88128e248d1d2a"
+TRACE_SHA256 = "5a8f17fb790ba6dad20b7df46fdb2d6c974c00a8b977184c78d66b56b8e91727"
 TRACE_KEYS = {"figure", "data_files", "producing_function", "regeneration_command", "pinning_test", "report_section"}
 TRACE_FORBIDDEN = (re.compile(r":\d+"), re.compile(r"notes/"), re.compile(r"eval\.db"), re.compile(r"[A-Za-z]:\\"))
 WILSON_CASES = ((0, 10), (10, 10), (314, 629), (1, 2))
@@ -750,9 +750,9 @@ def _expected_numbers() -> set[str]:
 
 
 NOTE_SOURCES = (
-    (build_report.CORRECTION_17_NOV, (ROOT / "docs" / "cards" / "data-card.md", ROOT / "README.md")),
+    (build_report.CORRECTION_17_NOV, (ROOT / "docs" / "cards" / "data-card.md", ROOT / "docs" / "evaluation.md")),
     (build_report.CORRECTION_22_NOV, (ROOT / "docs" / "prereg" / "control-v3-deviations.md",)),
-    (build_report.LIMITS[2], (ROOT / "README.md",)),
+    (build_report.LIMITS[2], (ROOT / "docs" / "evaluation.md",)),
 )
 TIMELINE_KEYS = {"10 November 2026": "pilot", "15 November 2026": "power_v3", "22 November 2026": "cross-validation"}
 
@@ -858,7 +858,8 @@ def test_backtest_stage_calls_the_figure_a_private_performance_distribution(site
 def test_every_trace_figure_sits_in_its_stage_with_its_pinning_test(site: Path) -> None:
     stages = _stages(site)
     for row in _trace_rows():
-        if not str(row["figure"]).endswith(".svg"):
+        figure = str(row["figure"])
+        if not figure.endswith(".svg") or figure.endswith((".dark.svg", "/banner.svg")):  # README-only files
             continue
         name = str(row["report_section"]).removeprefix("Life cycle: ").replace(" ", "-")
         stage = stages[name]
@@ -972,7 +973,7 @@ def test_the_ml_gate_credits_the_recorded_predictions_not_one_model(site: Path) 
     assert wording in build_report._model_gate_result()
     ml_alt = dict(build_report.FIGURES)["ml_gate.svg"]
     assert wording in ml_alt
-    assert wording in README_TEXT
+    assert wording in EVALUATION_TEXT
     assert (
         "carry the LightGBM member's direction when they were recorded with the two-model ensemble" in MODEL_CARD_TEXT
     )

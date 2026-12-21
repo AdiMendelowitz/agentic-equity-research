@@ -1,5 +1,10 @@
 # ADR 0001: Fresh history and gated release
 
+| Field | Value |
+| :-- | :-- |
+| Status | Accepted |
+| Date | 2026-11-17 |
+
 ## Status
 
 Accepted

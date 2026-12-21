@@ -1,5 +1,10 @@
 # ADR 0002: Python-first signals
 
+| Field | Value |
+| :-- | :-- |
+| Status | Accepted |
+| Date | 2026-11-17 |
+
 ## Status
 
 Accepted

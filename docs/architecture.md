@@ -1,0 +1,154 @@
+# Architecture
+
+This page holds the reference detail behind the README: the full pipeline, the model routing cascade, the release path and the tests. [Back to the README](../README.md).
+
+## How it works
+
+```mermaid
+flowchart TD
+    accTitle: Full pipeline
+    accDescr: A ticker and date pass through deterministic indicators, five parallel agents, synthesis and post-processing to a cross-validation gate that yields either an ensemble prediction or an abstention, and the brief is stored; model calls go through cost-ordered routing to a usage ledger.
+    request([Ticker and date requested]) --> ind[Deterministic indicators]
+    ind --> agents
+    subgraph agents [Five agents in parallel]
+        direction LR
+        fund[Fundamental]
+        tech[Technical]
+        sent[Sentiment]
+        macro[Macro]
+        pos[Positioning]
+        fund ~~~ tech ~~~ sent ~~~ macro ~~~ pos
+    end
+    agents --> synth[Synthesis] --> post[Post-processing] --> gate{Cross-validation passes the gate?}
+    gate -->|Yes| calib[Prediction with ensemble probability]
+    gate -->|No| abstain[Abstain, no ML prediction]
+    calib --> brief([Brief stored for scoring])
+    abstain --> brief
+    agents -.->|model calls| routing[[Model routing, cheapest first]]
+    synth -.-> routing
+    routing -.-> ledger[(Usage ledger)]
+    classDef terminal fill:#1E293B,stroke:#94A3B8,stroke-width:1.5px,color:#F1F5F9
+    classDef code fill:#0F172A,stroke:#38BDF8,stroke-width:1.5px,color:#F1F5F9
+    classDef agent fill:#0F172A,stroke:#C4B5FD,stroke-width:1.5px,color:#F1F5F9
+    classDef llm fill:#0F172A,stroke:#F472B6,stroke-width:1.5px,color:#F1F5F9
+    classDef ml fill:#0F172A,stroke:#34D399,stroke-width:1.5px,color:#F1F5F9
+    classDef stop fill:#0F172A,stroke:#F87171,stroke-width:1.5px,color:#F1F5F9
+    classDef paid fill:#0F172A,stroke:#FBBF24,stroke-width:1.5px,color:#F1F5F9
+    class request,brief terminal
+    class ind,post,ledger code
+    class fund,tech,sent,macro,pos agent
+    class synth llm
+    class gate,calib ml
+    class abstain stop
+    class routing paid
+```
+
+Cyan boxes are deterministic code, violet the agents, pink the synthesis model call, emerald the ML gate, ruby an abstention and amber the routing layer, drawn as a predefined process and expanded below.
+
+- **Multi-agent pipeline.** Five agents and one synthesis node built with LangGraph, in `src/aer/graph.py` and `src/aer/agents/`.
+- **Python-first signals.** Thresholds and classifications run as deterministic code before any model call, in `src/aer/indicators/` and `src/aer/utils/python_replacements.py`.
+- **Evaluation.** A scorer for recorded calls (direction of the five-day move, `weekly_scorer.py`), a scoring spec with a resolution rule for every output class of the synthetic demo, and power arithmetic, in `src/aer/evaluation/`.
+- **Operations.** A prefetch manifest, a run heartbeat and run history, in `src/aer/prefetch/`, `src/aer/utils/pipeline_heartbeat.py` and `docs/data/run_history.csv`, where 22 of 29 scheduled runs completed with exit code 0.
+
+### Cost-governed model routing
+
+Each model call tries the free providers first and reaches the paid model only when they fail or the prompt exceeds their context limit. Of 7,033 model calls logged over 33 runs, 1,238 (18%) were served by the paid fallback. That is a share of calls, not of tokens or cost; `docs/data/llm_usage.jsonl` holds the token totals.
+
+
+### The routing cascade, step by step
+
+```mermaid
+flowchart TD
+    accTitle: Model routing cascade
+    accDescr: A model call tries the primary and secondary free providers, then a local model, then the paid fallback, returning a metered response or an error.
+    begin([Model call requested]) --> tier{Valid tier?}
+    tier -->|No| valueerror([ValueError])
+    tier -->|Yes| fits{Prompt within the free context limit?}
+    fits -->|Yes| primary[Primary free provider]
+    primary --> ok1{Usable response, JSON when required?}
+    ok1 -->|Yes| done([Response returned, usage metered])
+    ok1 -->|No| secondary[Secondary free provider]
+    secondary --> ok2{Usable response, JSON when required?}
+    ok2 -->|Yes| done
+    ok2 -->|No| local{Local Ollama running?}
+    fits -->|No| local
+    local -->|Yes| ollama[Local model]
+    ollama --> ok3{Usable response, JSON when required?}
+    ok3 -->|Yes| done
+    ok3 -->|No| paid[Paid fallback model]
+    local -->|No| paid
+    paid --> ok4{Call succeeded?}
+    ok4 -->|Yes| fallback([Response returned, marked as fallback])
+    ok4 -->|No| error([RuntimeError with the failure chain])
+    classDef terminal fill:#1E293B,stroke:#94A3B8,stroke-width:1.5px,color:#F1F5F9
+    classDef decision fill:#0F172A,stroke:#C4B5FD,stroke-width:1.5px,color:#F1F5F9
+    classDef free fill:#0F172A,stroke:#6EE7B7,stroke-width:1.5px,color:#F1F5F9
+    classDef paid fill:#0F172A,stroke:#FBBF24,stroke-width:1.5px,color:#F1F5F9
+    classDef good fill:#0F172A,stroke:#34D399,stroke-width:1.5px,color:#F1F5F9
+    classDef bad fill:#0F172A,stroke:#F87171,stroke-width:1.5px,color:#F1F5F9
+    class begin terminal
+    class tier,fits,ok1,ok2,local,ok3,ok4 decision
+    class primary,secondary,ollama free
+    class paid paid
+    class done,fallback good
+    class valueerror,error bad
+```
+
+Light emerald steps cost nothing per call, amber is the paid model, violet diamonds are checks, emerald ends return a response and ruby ends raise an error. The cascade is in `src/aer/utils/llm_client.py` and the ledger in `src/aer/utils/usage_meter.py`.
+
+## How a change reaches the public repository
+
+Every change is checked locally, released from a private repository as one exported commit, and checked again in public CI.
+
+
+```mermaid
+flowchart TD
+    accTitle: Release path
+    accDescr: A change is checked locally, landed as one private commit, exported and scanned, pushed to the public repository only after the owner types publish, and then checked by CI and the Pages workflow.
+    start([Change ready in the private repository]) --> fix[Formatter and safe linter fixes]
+    fix --> check[Lint, format, type ceiling and tests]
+    check --> passed{All checks pass?}
+    passed -->|No| notlanded([Not landed, nothing committed])
+    passed -->|Yes| land[Land as one private commit]
+    land --> export[Export the files tracked at HEAD]
+    export --> scans[gitleaks, redaction scan and fresh-environment quick start]
+    scans --> clean{Export clean?}
+    clean -->|No| stopped([Release stopped, nothing pushed])
+    clean -->|Yes| owner{Owner types publish?}
+    owner -->|No| stopped
+    owner -->|Yes| push[Push one commit to the public repository]
+    push --> ci[CI on Python 3.12, 3.13 and 3.14 with scans and the offline demo]
+    push --> pages[Pages runs the report tests and rebuilds figures and report from docs/data]
+    ci --> green{CI green?}
+    green -->|Yes| published([Release reported green])
+    green -->|No| failed([Release reported failed])
+    pages --> sitecheck{Tests and site scan pass?}
+    sitecheck -->|Yes| deployed([Report page deployed])
+    sitecheck -->|No| notdeployed([Page not deployed])
+    classDef terminal fill:#1E293B,stroke:#94A3B8,stroke-width:1.5px,color:#F1F5F9
+    classDef step fill:#0F172A,stroke:#38BDF8,stroke-width:1.5px,color:#F1F5F9
+    classDef decision fill:#0F172A,stroke:#C4B5FD,stroke-width:1.5px,color:#F1F5F9
+    classDef human fill:#0F172A,stroke:#F472B6,stroke-width:1.5px,color:#F1F5F9
+    classDef good fill:#0F172A,stroke:#34D399,stroke-width:1.5px,color:#F1F5F9
+    classDef bad fill:#0F172A,stroke:#F87171,stroke-width:1.5px,color:#F1F5F9
+    class start terminal
+    class fix,check,land,export,scans,push,ci,pages step
+    class passed,clean,green,sitecheck decision
+    class owner human
+    class published,deployed good
+    class notlanded,stopped,failed,notdeployed bad
+```
+
+Cyan steps run automatically, violet diamonds are automatic checks, the pink diamond is the one human decision, emerald ends are success and ruby ends are failures. The release script waits for the CI run and reports its result.
+
+## What the tests check
+
+- **Leakage.** `tests/ml/test_leakage.py` covers label alignment, future-bar mutation and purge-gap geometry. `tests/test_models_fixes.py` checks the purge gap before the holdout block, that no holdout row reaches any fit, and that the logged Brier score is out of fold.
+- **Hermetic imports.** `tests/test_hermetic.py` imports every module in a fresh process with Python socket connections refused and no database file or credentials.
+- **Data gates.** `tests/test_gates.py` checks the published data schemas and keeps the demo package out of ML and evaluation code.
+- **Publication checks.** A redaction scan (`tools/redact_check.py`), a secrets scan (gitleaks) and a licence audit that fails on GPL and AGPL licence names in the locked environment run in CI.
+- **Pre-registered analysis.** `tests/test_control_v3.py` pins the equivalence, Holm and paired-gap rules on hand-built cases and checks that the specification text states the same constants as the code.
+- **Figures and README.** `tests/test_report_figures.py` rebuilds every figure twice and requires byte-identical output that matches the committed files. `tests/test_readme_figures.py` checks that the README figures use the pre-registered intervals and the code's fold layout, and that the counts in this README match the data they are drawn from.
+- **Backtesting.** `tests/backtesting/test_engine.py` checks next-day execution, the cost of an entry, an exit and a flip, metrics against hand-computed values, and that changing a later price leaves every earlier result unchanged.
+- **Types.** mypy runs in CI against a fixed ceiling of 62 known errors (`tools/mypy_ratchet.py`). A run above the ceiling fails; the ceiling is lowered by hand as errors are fixed, and it compares counts, not which errors.
+- **Versions.** CI runs the test suite and a blocking offline demo on Python 3.12, 3.13 and 3.14.

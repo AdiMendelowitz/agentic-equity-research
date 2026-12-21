@@ -37,7 +37,7 @@ def test_build_is_byte_identical_across_runs(tmp_path: Path) -> None:
     first = _build(tmp_path / "a")
     second = _build(tmp_path / "b")
     assert first.keys() == second.keys()
-    assert len(first) == len(build_figures.FIGURES)
+    assert len(first) == 2 * len(build_figures.FIGURES) + 1
     for name in first:
         assert first[name] == second[name], name
 
@@ -247,3 +247,39 @@ def test_llm_usage_figure_draws_the_calls_of_every_model() -> None:
     for key, value in calls.items():
         assert key in labels, key
         assert f"{value:,}" in labels, key
+
+
+def test_every_light_figure_has_exactly_one_dark_partner_and_both_have_traceability_rows() -> None:
+    light = sorted(p.name for p in IMG_DIR.glob("*.svg") if not p.name.endswith(".dark.svg") and p.name != "banner.svg")
+    dark = sorted(p.name for p in IMG_DIR.glob("*.dark.svg"))
+    assert light
+    assert dark == [name.removesuffix(".svg") + ".dark.svg" for name in light]
+    rows = {r["figure"] for r in json.loads((ROOT / "docs" / "report" / "traceability.json").read_text("utf-8"))}
+    for name in [*light, *dark, "banner.svg"]:
+        assert f"docs/img/{name}" in rows, name
+
+
+def test_the_dark_figures_are_transparent_and_the_light_ones_opaque_white() -> None:
+    for path in IMG_DIR.glob("*.svg"):
+        if path.name == "banner.svg":
+            continue
+        text = path.read_text(encoding="utf-8")
+        assert ("#ffffff" in text) is (not path.name.endswith(".dark.svg")), path.name
+
+
+def test_banner_quotes_are_computed_from_the_data() -> None:
+    svg = (IMG_DIR / "banner.svg").read_text(encoding="utf-8")
+    quotes = build_figures.banner_quotes()
+    assert [q[0] for q in quotes] == ["CTRL.V3", "OOS.HIT", "DEV.HIT", "LLM.FREE", "TOK.PAID"]
+    for label, value, change, _ in quotes:
+        assert f">{label}<" in svg and f">{value}<" in svg and f">{change}<" in svg, label
+    values = {label: value for label, value, _, _ in quotes}
+    assert values["CTRL.V3"] == "0.565" and values["OOS.HIT"] == f"{101 / 196:.3f}"
+    assert values["DEV.HIT"] == f"{314 / 629:.3f}" and values["LLM.FREE"] == "82%" and values["TOK.PAID"] == "14.0%"
+    assert svg == build_figures.fig_banner()
+    assert "<metadata" not in svg and "c2pa" not in svg
+
+
+def test_an_edited_banner_quote_is_detected() -> None:
+    svg = (IMG_DIR / "banner.svg").read_text(encoding="utf-8")
+    assert svg.replace(">0.515<", ">0.516<") != build_figures.fig_banner()
