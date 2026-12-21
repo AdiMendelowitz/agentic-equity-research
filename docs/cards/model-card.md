@@ -2,6 +2,17 @@
 
 This card follows the spirit of Model Cards for Model Reporting (Mitchell et al.). It covers the ML layer in `src/aer/ml/`.
 
+## At a glance
+
+| Item | Value |
+| --- | --- |
+| Task | Whether the five-day forward return exceeds a 10 basis point cost, per ticker and day |
+| Models | LightGBM and class-balanced logistic regression, combined by an F1-weighted soft vote |
+| Validation | Purged time-series cross-validation, five folds of 55 bars, a 10-bar gap and a 15% holdout no fit sees |
+| Abstention | A gate on the mean (0.52) and the spread (0.15) of cross-validated macro F1 |
+| Strongest evidence | The pre-registered control: balanced accuracy 0.530 and 0.565 at the two signal strengths, within 0.03 of chance at zero |
+| Weakest points | Selection and the gate share folds, the brief's direction and its probability can come from different predictors, and the live prediction is 97 bars past the last fitted row |
+
 ## Model details
 
 - **Models.** LightGBM and logistic regression (`models.py`), each behind a standard scaler. LightGBM uses 200 estimators, 31 leaves, minimum child samples 30, learning rate 0.05, column sample 0.8, row subsample 1.0 with bagging off and `is_unbalance=True`. Logistic regression uses `class_weight="balanced"`. The seed is 42 (`constants.py`).

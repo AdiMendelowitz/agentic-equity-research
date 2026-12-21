@@ -2,6 +2,15 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.4.2 (20 December 2026)
+
+Changed
+- The README opens with what the harness predicts and a table of the questions it answers, puts a section on the ML second and the control results before the evaluation, folds the release and routing diagrams and the full list of limits into expandable blocks, draws every diagram on a dark-slate fill with coloured outlines, and lists the next ML experiments as its roadmap.
+- The model card opens with an at-a-glance table that names its three weakest points, and the decision record index is a table with each record's status.
+- `astral-sh/setup-uv` 10.4.0 to 10.4.2 in both workflows.
+- Fifteen locked Python packages updated, among them scikit-learn 1.10.0, langgraph 1.3.4, anthropic 2.22.0, openai 3.72.0, mypy 2.5.0 and pip-licenses 6.0.2; `langgraph-sdk` now brings in `meteorjson` 3.13.0. pandas and pandas-market-calendars stay at 3.1.1 and 5.6.1, the versions the scoring run was bound to.
+- Version 0.4.2 in `pyproject.toml` and `CITATION.cff`.
+
 ## 0.4.1 (20 December 2026)
 
 Added
