@@ -27,13 +27,13 @@ flowchart TD
     agents -.->|model calls| routing[[Model routing, cheapest first]]
     synth -.-> routing
     routing -.-> ledger[(Usage ledger)]
-    classDef terminal fill:#1E293B,stroke:#94A3B8,stroke-width:1.5px,color:#F1F5F9
-    classDef code fill:#0F172A,stroke:#38BDF8,stroke-width:1.5px,color:#F1F5F9
-    classDef agent fill:#0F172A,stroke:#C4B5FD,stroke-width:1.5px,color:#F1F5F9
-    classDef llm fill:#0F172A,stroke:#F472B6,stroke-width:1.5px,color:#F1F5F9
-    classDef ml fill:#0F172A,stroke:#34D399,stroke-width:1.5px,color:#F1F5F9
-    classDef stop fill:#0F172A,stroke:#F87171,stroke-width:1.5px,color:#F1F5F9
-    classDef paid fill:#0F172A,stroke:#FBBF24,stroke-width:1.5px,color:#F1F5F9
+    classDef terminal fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef code fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef agent fill:#FFFFFF,stroke:#8A8A8A,stroke-width:1.5px,color:#111111
+    classDef llm fill:#FFFFFF,stroke:#8A8A8A,stroke-width:1.5px,color:#111111
+    classDef ml fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef stop fill:#FFFFFF,stroke:#D10A11,stroke-width:1.5px,color:#111111
+    classDef paid fill:#FFFFFF,stroke:#D10A11,stroke-width:1.5px,color:#111111
     class request,brief terminal
     class ind,post,ledger code
     class fund,tech,sent,macro,pos agent
@@ -80,12 +80,12 @@ flowchart TD
     paid --> ok4{Call succeeded?}
     ok4 -->|Yes| fallback([Response returned, marked as fallback])
     ok4 -->|No| error([RuntimeError with the failure chain])
-    classDef terminal fill:#1E293B,stroke:#94A3B8,stroke-width:1.5px,color:#F1F5F9
-    classDef decision fill:#0F172A,stroke:#C4B5FD,stroke-width:1.5px,color:#F1F5F9
-    classDef free fill:#0F172A,stroke:#6EE7B7,stroke-width:1.5px,color:#F1F5F9
-    classDef paid fill:#0F172A,stroke:#FBBF24,stroke-width:1.5px,color:#F1F5F9
-    classDef good fill:#0F172A,stroke:#34D399,stroke-width:1.5px,color:#F1F5F9
-    classDef bad fill:#0F172A,stroke:#F87171,stroke-width:1.5px,color:#F1F5F9
+    classDef terminal fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef decision fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef free fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef paid fill:#FFFFFF,stroke:#D10A11,stroke-width:1.5px,color:#111111
+    classDef good fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef bad fill:#FFFFFF,stroke:#D10A11,stroke-width:1.5px,color:#111111
     class begin terminal
     class tier,fits,ok1,ok2,local,ok3,ok4 decision
     class primary,secondary,ollama free
@@ -125,12 +125,12 @@ flowchart TD
     pages --> sitecheck{Tests and site scan pass?}
     sitecheck -->|Yes| deployed([Report page deployed])
     sitecheck -->|No| notdeployed([Page not deployed])
-    classDef terminal fill:#1E293B,stroke:#94A3B8,stroke-width:1.5px,color:#F1F5F9
-    classDef step fill:#0F172A,stroke:#38BDF8,stroke-width:1.5px,color:#F1F5F9
-    classDef decision fill:#0F172A,stroke:#C4B5FD,stroke-width:1.5px,color:#F1F5F9
-    classDef human fill:#0F172A,stroke:#F472B6,stroke-width:1.5px,color:#F1F5F9
-    classDef good fill:#0F172A,stroke:#34D399,stroke-width:1.5px,color:#F1F5F9
-    classDef bad fill:#0F172A,stroke:#F87171,stroke-width:1.5px,color:#F1F5F9
+    classDef terminal fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef step fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef decision fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef human fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef good fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef bad fill:#FFFFFF,stroke:#D10A11,stroke-width:1.5px,color:#111111
     class start terminal
     class fix,check,land,export,scans,push,ci,pages step
     class passed,clean,green,sitecheck decision

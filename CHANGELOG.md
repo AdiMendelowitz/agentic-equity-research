@@ -2,6 +2,22 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.4.4 (21 December 2026)
+
+Changed
+- The README banner is a Swiss grid in black, white and grey with one red. It is built by `build_figures.py` in a light and a dark version, with a flush-left title, three large figures on a twelve-column grid and the agent pipeline captioned with measured figures. Every figure in it is computed from `docs/data`, and the README embeds both versions through a `<picture>` element in the page heading.
+- The series colours of every figure are ink for the model and the main series, one grey for the LLM side, seeds, holdout and free providers, and red for the paid share and for misses only.
+- Nothing in the README or the top-level documentation pages is centred, the badges use the same ink, grey and red, and the Mermaid diagrams use white nodes with ink, grey or red strokes.
+
+Added
+- `docs/img/banner.dark.svg` with its traceability row, and tests that both banners equal their builder output and that an edited figure is detected in each.
+- A CI status badge for `ci.yml` in the README.
+- Design guard tests for the heading picture, the absence of centred markup and the series colours.
+
+Fixed
+- Three sentences in the data card and one on the evaluation page pointed to the README for text that now lives on the evaluation page.
+- `.github/dependabot.yml` ignores `pandas` and `pandas-market-calendars`, which the evaluation contract pins.
+
 ## 0.4.3 (21 December 2026)
 
 Changed

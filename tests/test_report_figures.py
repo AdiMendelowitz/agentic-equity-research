@@ -37,7 +37,7 @@ def test_build_is_byte_identical_across_runs(tmp_path: Path) -> None:
     first = _build(tmp_path / "a")
     second = _build(tmp_path / "b")
     assert first.keys() == second.keys()
-    assert len(first) == 2 * len(build_figures.FIGURES) + 1
+    assert len(first) == 2 * len(build_figures.FIGURES) + len(build_figures.BANNER_NAMES)
     for name in first:
         assert first[name] == second[name], name
 
@@ -250,36 +250,54 @@ def test_llm_usage_figure_draws_the_calls_of_every_model() -> None:
 
 
 def test_every_light_figure_has_exactly_one_dark_partner_and_both_have_traceability_rows() -> None:
-    light = sorted(p.name for p in IMG_DIR.glob("*.svg") if not p.name.endswith(".dark.svg") and p.name != "banner.svg")
-    dark = sorted(p.name for p in IMG_DIR.glob("*.dark.svg"))
+    banners = {"banner.svg", "banner.dark.svg"}
+    light = sorted(p.name for p in IMG_DIR.glob("*.svg") if not p.name.endswith(".dark.svg") and p.name not in banners)
+    dark = sorted(p.name for p in IMG_DIR.glob("*.dark.svg") if p.name not in banners)
     assert light
     assert dark == [name.removesuffix(".svg") + ".dark.svg" for name in light]
     rows = {r["figure"] for r in json.loads((ROOT / "docs" / "report" / "traceability.json").read_text("utf-8"))}
-    for name in [*light, *dark, "banner.svg"]:
+    for name in [*light, *dark, *sorted(banners)]:
         assert f"docs/img/{name}" in rows, name
 
 
 def test_the_dark_figures_are_transparent_and_the_light_ones_opaque_white() -> None:
     for path in IMG_DIR.glob("*.svg"):
-        if path.name == "banner.svg":
+        if path.name in {"banner.svg", "banner.dark.svg"}:
             continue
         text = path.read_text(encoding="utf-8")
         assert ("#ffffff" in text) is (not path.name.endswith(".dark.svg")), path.name
 
 
-def test_banner_quotes_are_computed_from_the_data() -> None:
-    svg = (IMG_DIR / "banner.svg").read_text(encoding="utf-8")
+BANNER_THEMES = {"light": "banner.svg", "dark": "banner.dark.svg"}
+
+
+@pytest.mark.parametrize("theme", sorted(BANNER_THEMES))
+def test_banner_quotes_are_computed_from_the_data(theme: str) -> None:
+    svg = (IMG_DIR / BANNER_THEMES[theme]).read_text(encoding="utf-8")
     quotes = build_figures.banner_quotes()
-    assert [q[0] for q in quotes] == ["CTRL.V3", "OOS.HIT", "DEV.HIT", "LLM.FREE", "TOK.PAID"]
-    for label, value, change, _ in quotes:
-        assert f">{label}<" in svg and f">{value}<" in svg and f">{change}<" in svg, label
-    values = {label: value for label, value, _, _ in quotes}
-    assert values["CTRL.V3"] == "0.565" and values["OOS.HIT"] == f"{101 / 196:.3f}"
-    assert values["DEV.HIT"] == f"{314 / 629:.3f}" and values["LLM.FREE"] == "82%" and values["TOK.PAID"] == "14.0%"
-    assert svg == build_figures.fig_banner()
+    shown = {
+        "control_top": ">0.565<",
+        "oos_hit": f">{101 / 196:.3f}<",
+        "paid_pct": ">14.0%<",
+        "oos_down": f"always down {118 / 196:.3f}<",
+        "calls": ">7,033 model calls<",
+        "free_pct": ">82% on free venues<",
+        "oos_right": ">out of sample: 101 of 196 right<",
+        "down_right": ">always down: 118 of 196<",
+        "paid_m": ">2.28M of 16.29M<",
+    }
+    for key, fragment in shown.items():
+        assert fragment in svg, (key, fragment)
+    assert quotes["control_top"] == "0.565" and quotes["oos_hit"] == f"{101 / 196:.3f}"
+    assert quotes["oos_down"] == f"{118 / 196:.3f}" and quotes["free_pct"] == "82%" and quotes["paid_pct"] == "14.0%"
+    assert quotes["calls"] == "7,033" and quotes["paid_m"] == "2.28M" and quotes["tokens_m"] == "16.29M"
+    assert "0.516 at s = 0.0, 0.530 at s = 0.3, 0.565 at s = 0.6" in svg
+    assert svg == build_figures.fig_banner(theme)
     assert "<metadata" not in svg and "c2pa" not in svg
+    assert 'role="img"' in svg and "<title>" in svg and 'aria-label="Agentic Equity Research.' in svg
 
 
-def test_an_edited_banner_quote_is_detected() -> None:
-    svg = (IMG_DIR / "banner.svg").read_text(encoding="utf-8")
-    assert svg.replace(">0.515<", ">0.516<") != build_figures.fig_banner()
+@pytest.mark.parametrize("theme", sorted(BANNER_THEMES))
+def test_an_edited_banner_quote_is_detected(theme: str) -> None:
+    svg = (IMG_DIR / BANNER_THEMES[theme]).read_text(encoding="utf-8")
+    assert svg.replace(">0.515<", ">0.516<") != build_figures.fig_banner(theme)

@@ -1,8 +1,11 @@
-<h1 align="center"><img src="docs/img/banner.svg" alt="Agentic Equity Research. A ticker strip of five headline figures above the title and a signal-strength slider" width="1000"></h1>
+<h1><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/banner.dark.svg">
+  <img src="docs/img/banner.svg" alt="Agentic Equity Research. Three headline figures above the agent pipeline, each step with a measured figure" width="1000">
+</picture></h1>
 
-<p align="center"><a href="https://adimendelowitz.github.io/agentic-equity-research/"><img src="https://img.shields.io/badge/evaluation%20report-live-0E7AB0?labelColor=24324F&style=flat-square" alt="evaluation report live"></a> <a href="https://github.com/AdiMendelowitz/agentic-equity-research/issues/1"><img src="https://img.shields.io/badge/control%20v3-pre--registered-6D4FD8?labelColor=24324F&style=flat-square" alt="control v3 pre-registered"></a> <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.12%20to%203.14-24324F?labelColor=24324F&style=flat-square" alt="python 3.12 to 3.14"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-24324F?labelColor=24324F&style=flat-square" alt="licence MIT"></a></p>
+<p><a href="https://github.com/AdiMendelowitz/agentic-equity-research/actions/workflows/ci.yml"><img src="https://github.com/AdiMendelowitz/agentic-equity-research/actions/workflows/ci.yml/badge.svg" alt="CI status"></a> <a href="https://adimendelowitz.github.io/agentic-equity-research/"><img src="https://img.shields.io/badge/evaluation%20report-live-D10A11?labelColor=3A3A3A&style=flat-square" alt="evaluation report live"></a> <a href="https://github.com/AdiMendelowitz/agentic-equity-research/issues/1"><img src="https://img.shields.io/badge/control%20v3-pre--registered-6E6E6E?labelColor=3A3A3A&style=flat-square" alt="control v3 pre-registered"></a> <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.12%20to%203.14-3A3A3A?labelColor=3A3A3A&style=flat-square" alt="python 3.12 to 3.14"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-3A3A3A?labelColor=3A3A3A&style=flat-square" alt="licence MIT"></a></p>
 
-<p align="center"><a href="https://adimendelowitz.github.io/agentic-equity-research/">Evaluation report</a>&emsp;<a href="#quick-start">Run the offline demo</a>&emsp;<a href="docs/cards/model-card.md">Model card</a></p>
+<p><a href="https://adimendelowitz.github.io/agentic-equity-research/">Evaluation report</a>&emsp;<a href="#quick-start">Run the offline demo</a>&emsp;<a href="docs/cards/model-card.md">Model card</a></p>
 
 > [!CAUTION]
 > A research demonstration, not investment advice and not a trading system. By default it runs offline on synthetic data and makes no model call.
@@ -17,7 +20,7 @@
 | Does the ML gate add value? | 18 out-of-sample rows | Not shown. Its Brier skill is negative |
 | Do five agents beat one model? | Nothing yet | Not tested. Roadmap item 5 |
 
-<p align="center"><picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero_evidence.dark.svg">
   <img src="docs/img/hero_evidence.svg" alt="Recorded hit rate against two simple rules, the pre-registered control and model calls by routing tier" width="900">
 </picture></p>
@@ -30,7 +33,7 @@
 
 **Validation.** Purged folds of 55 bars, a 10-bar purge gap and a 15% holdout no fit sees, drawn here by the code's own splitter.
 
-<p align="center"><picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/cv_geometry.dark.svg">
   <img src="docs/img/cv_geometry.svg" alt="Purged time-series cross-validation folds, purge gaps and the holdout block, drawn from the code" width="760">
 </picture></p>
@@ -48,7 +51,7 @@ On the development sample the recorded calls were right on 314 of 629, and alway
 
 ## Does the harness detect a signal that exists?
 
-<p align="center"><picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/detection_curve_v3.dark.svg">
   <img src="docs/img/detection_curve_v3.svg" alt="Control version 3 balanced accuracy by signal strength, with per-seed points, intervals and the pre-registered margin" width="720">
 </picture></p>
@@ -74,13 +77,13 @@ flowchart LR
     p2 --> fill
     loc --> fill
     paid --> fill
-    classDef terminal fill:#14203A,stroke:#7D89A6,stroke-width:1.5px,color:#F2F4FA
-    classDef free fill:#0B1424,stroke:#0EA5E9,stroke-width:1.5px,color:#F2F4FA
-    classDef money fill:#0B1424,stroke:#D9774E,stroke-width:1.5px,color:#F2F4FA
+    classDef terminal fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef free fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef money fill:#FFFFFF,stroke:#D10A11,stroke-width:1.5px,color:#111111
     class req,fill terminal
     class p1,p2,loc free
     class paid money
-    linkStyle default stroke:#64748B,stroke-width:1.5px
+    linkStyle default stroke:#595959,stroke-width:1.5px
 ```
 
 ### Token P&L, 30 September to 9 November 2026, 33 runs
@@ -156,13 +159,13 @@ flowchart LR
     gate --> abstain[Abstain]
     calib --> brief([Stored brief])
     abstain --> brief
-    classDef terminal fill:#14203A,stroke:#7D89A6,stroke-width:1.5px,color:#F2F4FA
-    classDef code fill:#0B1424,stroke:#0EA5E9,stroke-width:1.5px,color:#F2F4FA
-    classDef agent fill:#0B1424,stroke:#8B5CF6,stroke-width:1.5px,color:#F2F4FA
+    classDef terminal fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef code fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef agent fill:#FFFFFF,stroke:#8A8A8A,stroke-width:1.5px,color:#111111
     class request,brief,abstain terminal
     class ind,post,calib code
     class agents,synth,gate agent
-    linkStyle default stroke:#64748B,stroke-width:1.5px
+    linkStyle default stroke:#595959,stroke-width:1.5px
 ```
 
 - Deterministic indicators run before any model call, in `src/aer/indicators/`.

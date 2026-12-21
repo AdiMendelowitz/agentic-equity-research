@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import html
 import io
 import json
 import math
@@ -52,29 +53,29 @@ from aer.demo.prereg_v3 import ALPHA, DELTA, SIGNALS  # noqa: E402
 from aer.ml.constants import CV_TEST_SIZE_BARS, MIN_TRAINING_BARS, N_CV_SPLITS, PURGE_GAP_BARS  # noqa: E402
 from aer.ml.models import _split_cv_holdout  # noqa: E402
 
-# Palettes for the two GitHub themes on a navy, cyan, violet and salmon scheme: blue is the model and main series
-# (cyan), purple and green the LLM side, seeds, holdout and free providers (violet), orange paid and money (salmon).
-# Ruby is not a series colour, so "vermillion" is the ink colour and reference lines are drawn dashed. Text uses only
-# "dark" and "grey"; the other keys colour marks.
+# Swiss palettes for the two GitHub themes: "blue" is ink (near-black on light, near-white on dark) for the model and
+# every main series, "purple" and "green" are the one grey for the LLM side, seeds, holdout and free providers, and
+# "orange" is the red for the paid share and for misses only. "vermillion" stays the reference-line ink. Text uses
+# only "dark" and "grey"; the other keys colour marks.
 PALETTES = {
     "light": {
-        "blue": "#0891B2",
-        "orange": "#C2603A",
+        "blue": "#111111",
+        "orange": "#D10A11",
         "vermillion": "#24292F",
         "grey": "#57606A",
         "dark": "#24292F",
-        "purple": "#7C3AED",
-        "green": "#7C3AED",
+        "purple": "#8A8A8A",
+        "green": "#8A8A8A",
         "gap": "#D9DCE1",
     },
     "dark": {
-        "blue": "#0EA5E9",
-        "orange": "#D9774E",
+        "blue": "#F2F2F2",
+        "orange": "#FF5A4E",
         "vermillion": "#E8ECF5",
         "grey": "#7D89A6",
         "dark": "#E8ECF5",
-        "purple": "#8B5CF6",
-        "green": "#8B5CF6",
+        "purple": "#8A8A8A",
+        "green": "#8A8A8A",
         "gap": "#444C56",
     },
 }
@@ -761,11 +762,26 @@ def fig_hero() -> Figure:
 
 
 BANNER_NAME = "banner.svg"
-MONO = "'JetBrains Mono', Consolas, monospace"
-SANS = "Inter, 'Segoe UI', Arial, sans-serif"
-BANNER_ALT = (
-    "Agentic Equity Research. A ticker strip of five headline figures above the title and a signal-strength slider"
-)
+BANNER_NAMES = {"light": BANNER_NAME, "dark": dark_name(BANNER_NAME)}
+BANNER_FONT = "'Helvetica Neue', Helvetica, Arial, Inter, sans-serif"
+BANNER_COLOURS = {
+    "light": {
+        "ground": "#FFFFFF",
+        "grid": "#EDEDED",
+        "ink": "#111111",
+        "muted": "#595959",
+        "red": "#D10A11",
+        "fill": "#E6E6E6",
+    },
+    "dark": {
+        "ground": "#0D1117",
+        "grid": "#21262D",
+        "ink": "#F2F2F2",
+        "muted": "#9E9E9E",
+        "red": "#FF5A4E",
+        "fill": "#262626",
+    },
+}
 
 
 def baseline_counts() -> dict[str, tuple[int, int]]:
@@ -787,64 +803,138 @@ def usage_totals() -> tuple[int, int, int, int]:
     return free, sum(n for _, n in calls), paid_tokens, sum(n for _, n in tokens)
 
 
-def banner_quotes() -> list[tuple[str, str, str, str]]:
-    """Label, value, change line and the glyph colour key for each ticker quote, all computed from docs/data."""
-    top = max(v3_points(), key=lambda p: p.signal)
-    control = round(top.mean, 3)
+def banner_quotes() -> dict[str, str]:
+    """Every figure the banner shows, formatted from docs/data; the keys name the figure."""
+    points = v3_points()
+    control = {f"control_{p.signal:g}": f"{p.mean:.3f}" for p in points}
+    top = max(points, key=lambda p: p.signal)
     counts = baseline_counts()
     oos, oos_n = counts["call"]
     down, down_n = counts["always_down"]
-    dev, down_dev, _, dev_n = rule_baselines()
     free, calls, paid_tokens, tokens = usage_totals()
-    oos_hit, oos_down = round(oos / oos_n, 3), round(down / down_n, 3)
-    dev_hit, dev_down = round(dev / dev_n, 3), round(down_dev / dev_n, 3)
-    return [
-        ("CTRL.V3", f"{control:.3f}", f"&#9650; {control - 0.5:.3f} vs chance", "cyan"),
-        ("OOS.HIT", f"{oos_hit:.3f}", f"&#9660; {oos_down - oos_hit:.3f} vs always down", "ruby"),
-        ("DEV.HIT", f"{dev_hit:.3f}", f"&#9660; {dev_down - dev_hit:.3f} vs always down", "ruby"),
-        ("LLM.FREE", f"{100 * free / calls:.0f}%", f"{free:,} of {calls:,} calls", "cyan"),
-        (
-            "TOK.PAID",
-            f"{100 * paid_tokens / tokens:.1f}%",
-            f"{paid_tokens / 1e6:.2f}M of {tokens / 1e6:.2f}M tokens",
-            "salmon",
-        ),
+    return {
+        **control,
+        "control_top": f"{top.mean:.3f}",
+        "top_signal": f"{top.signal:g}",
+        "oos_hit": f"{oos / oos_n:.3f}",
+        "oos_down": f"{down / down_n:.3f}",
+        "oos_right": f"{oos}",
+        "down_right": f"{down}",
+        "oos_n": f"{oos_n}",
+        "calls": f"{calls:,}",
+        "free_pct": f"{100 * free / calls:.0f}%",
+        "paid_pct": f"{100 * paid_tokens / tokens:.1f}%",
+        "paid_m": f"{paid_tokens / 1e6:.2f}M",
+        "tokens_m": f"{tokens / 1e6:.2f}M",
+    }
+
+
+def fig_banner(theme: str) -> str:
+    """The README banner for one theme as plain SVG text: a 12-column grid, three figures and the captioned pipeline."""
+    c = BANNER_COLOURS[theme]
+    q = banner_quotes()
+    signals = [p.signal for p in v3_points()]
+    sweep = ", ".join(f"{q[f'control_{s:g}']} at s = {s:.1f}" for s in signals)
+    claim = [
+        "A leakage-tested ML harness for five-day equity forecasts.",
+        "It finds a planted signal. On real calls it finds",
+        "none it can tell apart from chance.",
     ]
-
-
-def fig_banner() -> str:
-    """The README banner as plain SVG text: five quotes, the title, the claim and the signal-strength slider."""
-    colour = {"cyan": "#0EA5E9", "ruby": "#E5685A", "salmon": "#D9774E"}
-    top = max(v3_points(), key=lambda p: p.signal)
-    quotes = "".join(
-        f'<text x="{40 + 188 * i}" y="58" font-size="13" fill="#7D89A6">{label}</text>'
-        f'<text x="{40 + 188 * i}" y="82" font-size="20" fill="#F2F4FA">{value}</text>'
-        f'<text x="{40 + 188 * i}" y="102" font-size="12" fill="{colour[key]}">{change}</text>'
-        for i, (label, value, change, key) in enumerate(banner_quotes())
+    label = (
+        f"Agentic Equity Research. {' '.join(claim[:1])} It finds a planted signal. On real calls it finds none it can "
+        f"tell apart from chance. Control v3 balanced accuracy {q['control_top']} at s = {q['top_signal']}, chance "
+        f"0.50. Out-of-sample hit rate {q['oos_hit']}, always down {q['oos_down']}. Paid share of tokens "
+        f"{q['paid_pct']}, {q['paid_m']} of {q['tokens_m']}. Pipeline: ticker and date, indicators computed before "
+        f"any model call, five agents ({q['calls']} model calls, {q['free_pct']} on free venues), synthesis, then an "
+        f"ML gate that abstains when cross-validation is weak or gives a calibrated prediction; out of sample "
+        f"{q['oos_right']} of {q['oos_n']} right, always down {q['down_right']} of {q['oos_n']}. Planted-signal "
+        f"control v3 balanced accuracy {sweep}."
     )
-    thumb = 40 + 360 * top.signal / max(SIGNALS)
+    col = 920 / 12
+
+    def gx(i: float) -> float:
+        return 40 + col * i
+
+    parts: list[str] = []
+
+    def text(
+        x: float, y: float, size: int, fill: str, body: str, bold: bool = False, end: bool = False, ls: int = 0
+    ) -> None:
+        extra = (' font-weight="700"' if bold else "") + (f' letter-spacing="{ls}"' if ls else "")
+        anchor = "end" if end else "start"
+        parts.append(
+            f'<text x="{x:g}" y="{y:g}" font-size="{size}" fill="{fill}" font-family="{BANNER_FONT}" '
+            f'text-anchor="{anchor}"{extra}>{html.escape(body)}</text>'
+        )
+
+    def rule(x1: float, x2: float, y: float, colour: str, width: int = 2) -> None:
+        parts.append(f'<line x1="{x1:g}" y1="{y}" x2="{x2:g}" y2="{y}" stroke="{colour}" stroke-width="{width}"/>')
+
+    def box(x: float, y: float, w: float, name: str, fill: str, dashed: bool = False) -> None:
+        dash = ' stroke-dasharray="5 4"' if dashed else ""
+        parts.append(
+            f'<rect x="{x:g}" y="{y}" width="{w:g}" height="44" fill="{fill}" stroke="{c["ink"]}" '
+            f'stroke-width="1.5"{dash}/>'
+        )
+        text(x + 10, y + 27, 13, c["ink"], name, bold=True)
+
+    def arrow(x1: float, y1: float, x2: float, y2: float) -> None:
+        parts.append(
+            f'<line x1="{x1:g}" y1="{y1:g}" x2="{x2:g}" y2="{y2:g}" stroke="{c["ink"]}" stroke-width="1.5" '
+            f'marker-end="url(#arrow-{theme})"/>'
+        )
+
+    for i in range(13):
+        parts.append(
+            f'<line x1="{gx(i):.1f}" y1="24" x2="{gx(i):.1f}" y2="576" stroke="{c["grid"]}" stroke-width="1"/>'
+        )
+    parts.append(f'<rect x="40" y="24" width="10" height="10" fill="{c["red"]}"/>')
+    for i, word in enumerate(("Agentic", "Equity", "Research")):
+        text(36, 104 + 62 * i, 64, c["ink"], word, bold=True, ls=-2)
+    for i, line in enumerate(claim):
+        text(40, 262 + 20 * i, 14, c["muted"], line)
+    figures = (
+        (q["control_top"], c["ink"], "Control v3 balanced accuracy", f"at s = {q['top_signal']}, chance 0.50"),
+        (q["oos_hit"], c["red"], "Out-of-sample hit rate", f"always down {q['oos_down']}"),
+        (q["paid_pct"], c["ink"], "Paid share of tokens", f"{q['paid_m']} of {q['tokens_m']}"),
+    )
+    for i, (value, fill, head, sub) in enumerate(figures):
+        top = 38 + 92 * i
+        rule(gx(7), 960, top, c["ink"])
+        text(gx(7), top + 54, 48, fill, value, bold=True, ls=-1)
+        text(gx(9.5), top + 32, 13, c["ink"], head, bold=True)
+        text(gx(9.5), top + 52, 13, c["muted"], sub)
+    rule(40, 960, 330, c["ink"])
+    text(40, 354, 13, c["ink"], "How it works", bold=True)
+    w = col * 1.6
+    xs = [gx(0), gx(2), gx(4), gx(6), gx(8)]
+    box(xs[0], 420, w, "Ticker and date", c["ground"])
+    box(xs[1], 420, w, "Indicators", c["ground"])
+    box(xs[2], 420, w, "Five agents", c["fill"])
+    box(xs[3], 420, w, "Synthesis", c["fill"])
+    box(xs[4], 420, w, "ML gate", c["ground"])
+    for i in range(4):
+        arrow(xs[i] + w, 442, xs[i + 1] - 2, 442)
+    out = gx(10.5)
+    box(out, 378, 960 - out, "Calibrated prediction", c["ground"])
+    box(out, 462, 960 - out, "Abstain", c["ground"], dashed=True)
+    arrow(xs[4] + w, 436, out - 2, 400)
+    arrow(xs[4] + w, 448, out - 2, 484)
+    text(xs[1], 484, 12, c["muted"], "before any model call")
+    text(xs[2], 484, 12, c["ink"], f"{q['calls']} model calls", bold=True)
+    text(xs[2], 500, 12, c["muted"], f"{q['free_pct']} on free venues")
+    text(xs[4], 484, 12, c["muted"], "abstains when")
+    text(xs[4], 500, 12, c["muted"], "cross-validation is weak")
+    text(960, 366, 12, c["red"], f"out of sample: {q['oos_right']} of {q['oos_n']} right", bold=True, end=True)
+    text(out, 522, 12, c["muted"], f"always down: {q['down_right']} of {q['oos_n']}")
+    rule(40, 960, 548, c["ink"])
+    text(40, 570, 12, c["muted"], f"Planted-signal control v3, balanced accuracy: {sweep}")
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="330" viewBox="0 0 1000 330" role="img" '
-        f'aria-label="{BANNER_ALT}">\n'
-        '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1424"/>'
-        '<stop offset="1" stop-color="#14203A"/></linearGradient>'
-        '<linearGradient id="c" x1="0" x2="1"><stop offset="0" stop-color="#0EA5E9"/>'
-        '<stop offset="1" stop-color="#8B5CF6"/></linearGradient></defs>\n'
-        '<rect width="1000" height="330" rx="14" fill="url(#g)"/>\n'
-        '<rect x="0" y="0" width="1000" height="5" rx="2" fill="#D9774E"/>\n'
-        f'<g font-family="{MONO}">{quotes}</g>\n'
-        '<line x1="40" y1="122" x2="960" y2="122" stroke="#24324F"/>\n'
-        f'<g font-family="{SANS}">\n'
-        '<text x="40" y="182" font-size="42" font-weight="600" fill="#F2F4FA">Agentic Equity Research</text>\n'
-        '<text x="40" y="216" font-size="17" fill="#A9B4CC">A leakage-tested ML harness for five-day equity forecasts.</text>\n'
-        '<text x="40" y="240" font-size="17" fill="#A9B4CC">It finds a planted signal. On real calls it finds none it can '
-        "tell apart from chance.</text>\n"
-        '<text x="40" y="284" font-size="12" fill="#7D89A6">injected signal strength s</text>\n'
-        '<rect x="40" y="299" width="360" height="6" rx="3" fill="#24324F"/>\n'
-        f'<rect x="40" y="299" width="{thumb - 40:g}" height="6" rx="3" fill="url(#c)"/>\n'
-        f'<circle cx="{thumb:g}" cy="302" r="10" fill="#F2F4FA" stroke="#8B5CF6" stroke-width="3"/>\n'
-        f'<text x="{thumb + 20:g}" y="306" font-size="13" fill="#F2F4FA">{top.signal:g}, balanced accuracy '
-        f"{top.mean:.3f}</text></g>\n</svg>\n"
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" role="img" '
+        f'aria-label="{html.escape(label, quote=True)}"><title>Agentic Equity Research</title>'
+        f'<rect width="1000" height="600" fill="{c["ground"]}"/>'
+        f'<defs><marker id="arrow-{theme}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" '
+        f'orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="{c["ink"]}"/></marker></defs>' + "".join(parts) + "</svg>\n"
     )
 
 
@@ -882,8 +972,9 @@ def main(argv: list[str] | None = None) -> int:
             for theme, target in (("light", name), ("dark", dark_name(name))):
                 apply_theme(theme)
                 print(f"{target} {save(build(), args.out / target)}")
-        (args.out / BANNER_NAME).write_text(fig_banner(), encoding="utf-8", newline="\n")
-        print(BANNER_NAME)
+        for theme, name in BANNER_NAMES.items():
+            (args.out / name).write_text(fig_banner(theme), encoding="utf-8", newline="\n")
+            print(name)
     finally:
         apply_theme("light")
     return 0

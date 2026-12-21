@@ -115,3 +115,32 @@ def test_token_table_is_recomputed_from_the_usage_ledger_and_the_shares_sum_to_1
     for row in expected:
         assert row in readme.splitlines(), row
     assert round(share(free), 1) + round(share(paid), 1) == 100.0
+
+
+SWISS_SERIES = {
+    "light": {"blue": "#111111", "orange": "#D10A11", "purple": "#8A8A8A", "green": "#8A8A8A"},
+    "dark": {"blue": "#F2F2F2", "orange": "#FF5A4E", "purple": "#8A8A8A", "green": "#8A8A8A"},
+}
+
+
+def test_nothing_is_centred_in_the_readme_or_the_top_level_docs() -> None:
+    for path in [README, *sorted((ROOT / "docs").glob("*.md"))]:
+        assert 'align="center"' not in _read(path), path.name
+
+
+def test_the_readme_h1_is_a_picture_with_a_dark_banner_source() -> None:
+    h1 = re.search(r"<h1>(.*?)</h1>", _read(README), flags=re.DOTALL)
+    assert h1 is not None
+    assert "<picture>" in h1.group(1)
+    assert 'media="(prefers-color-scheme: dark)" srcset="docs/img/banner.dark.svg"' in h1.group(1)
+    assert '<img src="docs/img/banner.svg"' in h1.group(1)
+
+
+def test_the_series_colours_are_the_swiss_ink_grey_and_red() -> None:
+    source = _read(ROOT / "docs" / "report" / "build_figures.py")
+    for theme, expected in SWISS_SERIES.items():
+        block = re.search(rf'"{theme}": \{{(.*?)\}}', source[source.index("PALETTES = {") :], flags=re.DOTALL)
+        assert block is not None
+        found = dict(re.findall(r'"(\w+)": "(#[0-9A-Fa-f]{6})"', block.group(1)))
+        for key, colour in expected.items():
+            assert found[key] == colour, (theme, key)

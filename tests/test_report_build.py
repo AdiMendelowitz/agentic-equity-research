@@ -586,7 +586,7 @@ def test_correction_paragraph_quotes_the_corrected_row(site: Path) -> None:
 
 
 TRACE_FILE = ROOT / "docs" / "report" / "traceability.json"
-TRACE_SHA256 = "5a8f17fb790ba6dad20b7df46fdb2d6c974c00a8b977184c78d66b56b8e91727"
+TRACE_SHA256 = "a76b7acb6deb8a88ce1f5938bf47a70441ac7b33dc918a27f480cb91f6e27ab5"
 TRACE_KEYS = {"figure", "data_files", "producing_function", "regeneration_command", "pinning_test", "report_section"}
 TRACE_FORBIDDEN = (re.compile(r":\d+"), re.compile(r"notes/"), re.compile(r"eval\.db"), re.compile(r"[A-Za-z]:\\"))
 WILSON_CASES = ((0, 10), (10, 10), (314, 629), (1, 2))
@@ -859,7 +859,9 @@ def test_every_trace_figure_sits_in_its_stage_with_its_pinning_test(site: Path) 
     stages = _stages(site)
     for row in _trace_rows():
         figure = str(row["figure"])
-        if not figure.endswith(".svg") or figure.endswith((".dark.svg", "/banner.svg")):  # README-only files
+        if not figure.endswith(".svg") or figure.endswith(
+            (".dark.svg", "/banner.svg", "/banner.dark.svg")
+        ):  # README-only files
             continue
         name = str(row["report_section"]).removeprefix("Life cycle: ").replace(" ", "-")
         stage = stages[name]

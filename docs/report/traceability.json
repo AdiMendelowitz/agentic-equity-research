@@ -33,6 +33,19 @@
     "report_section": "Life cycle: evaluation"
   },
   {
+    "figure": "docs/img/banner.dark.svg",
+    "data_files": [
+      "docs/data/detection_curve_v3.csv",
+      "docs/data/eval_baselines.csv",
+      "docs/data/eval_recommendation.csv",
+      "docs/data/llm_usage.jsonl"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_banner",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the baseline and recommendation files are extracts of the private evaluation store and are not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_banner_quotes_are_computed_from_the_data",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
     "figure": "docs/img/calibration.dark.svg",
     "data_files": [
       "docs/data/eval_calibration.csv"

@@ -21,7 +21,7 @@ On the development sample:
 
 A null result means little unless the harness can find a signal when one is there. The control injects a signal of strength s into synthetic prices (1,500 sessions per seed) and scores balanced accuracy, whose expected value without skill is 0.50 at any class balance.
 
-<p align="center"><picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/detection_curve_v3.dark.svg">
   <img src="img/detection_curve_v3.svg" alt="Control version 3 balanced accuracy by signal strength, with per-seed points, intervals and the pre-registered margin" width="720">
 </picture></p>
@@ -55,11 +55,11 @@ flowchart TD
     oracle --> balacc
     balacc --> expect([Five expectations, fixed before the run])
     ceiling --> expect
-    classDef gen fill:#0F172A,stroke:#F472B6,stroke-width:1.5px,color:#F1F5F9
-    classDef data fill:#0F172A,stroke:#38BDF8,stroke-width:1.5px,color:#F1F5F9
-    classDef model fill:#0F172A,stroke:#34D399,stroke-width:1.5px,color:#F1F5F9
-    classDef ref fill:#0F172A,stroke:#FBBF24,stroke-width:1.5px,color:#F1F5F9
-    classDef verdict fill:#0F172A,stroke:#C4B5FD,stroke-width:1.5px,color:#F1F5F9
+    classDef gen fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef data fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef model fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef ref fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef verdict fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
     class gen gen
     class prices,feats,split data
     class clf model
@@ -75,7 +75,7 @@ Five expectations, defined in `src/aer/demo/control.py`, were written down befor
 | 0.3 | 0.531 (0.506 to 0.555) | 0.621 | 0.641 | 4 of 20 seeds |
 | 0.6 | 0.574 (0.548 to 0.600) | 0.702 | 0.717 | 6 of 20 seeds |
 
-<p align="center"><picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/detection_curve.dark.svg">
   <img src="img/detection_curve.svg" alt="Control version 2, model and oracle balanced accuracy against signal strength, with ceiling and 0.50 line" width="680">
 </picture></p>
@@ -132,11 +132,11 @@ flowchart TD
     actionable --> resolved[629 resolved against a five-day return]
     resolved --> correct([314 correct, 0.499])
     resolved --> incorrect([315 incorrect])
-    classDef total fill:#0F172A,stroke:#38BDF8,stroke-width:1.5px,color:#F1F5F9
-    classDef out fill:#1E293B,stroke:#94A3B8,stroke-width:1.5px,color:#F1F5F9
-    classDef scored fill:#0F172A,stroke:#C4B5FD,stroke-width:1.5px,color:#F1F5F9
-    classDef good fill:#0F172A,stroke:#34D399,stroke-width:1.5px,color:#F1F5F9
-    classDef bad fill:#0F172A,stroke:#F87171,stroke-width:1.5px,color:#F1F5F9
+    classDef total fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef out fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef scored fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef good fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
+    classDef bad fill:#FFFFFF,stroke:#D10A11,stroke-width:1.5px,color:#111111
     class briefs,actionable total
     class hold,unresolved out
     class resolved scored
@@ -144,11 +144,11 @@ flowchart TD
     class incorrect bad
 ```
 
-**Correction, 17 November 2026.** The aggregates first published on 9 November counted same-day reruns of the pipeline as separate calls. Of the 2,609 rows first published, 288 were second or later runs of a ticker-day already in the store. The 78 of them that were resolved calls had been scored against the same five-day outcome as the first run, so they were not independent observations. Every figure on recorded output in this README and on the report page now counts one decision per ticker-day and keeps the first run of each day. The scored cohort moved from 342 correct of 707 (0.484) to 314 of 629 (0.499), and the resolved ML predictions from 74 correct of 145 to 64 of 120. Keeping the last run of each day instead gives the same 314 of 629, and 63 of 121 for the ML predictions. Under each counting rule, recorded accuracy stays close to 0.50. The cause was evaluation writes without a run identifier. Since version 0.2.0 the store accepts one write per ticker-day, and the first run of a day is the one kept.
+**Correction, 17 November 2026.** The aggregates first published on 9 November counted same-day reruns of the pipeline as separate calls. Of the 2,609 rows first published, 288 were second or later runs of a ticker-day already in the store. The 78 of them that were resolved calls had been scored against the same five-day outcome as the first run, so they were not independent observations. Every figure on recorded output on this page, in the README and on the report page now counts one decision per ticker-day and keeps the first run of each day. The scored cohort moved from 342 correct of 707 (0.484) to 314 of 629 (0.499), and the resolved ML predictions from 74 correct of 145 to 64 of 120. Keeping the last run of each day instead gives the same 314 of 629, and 63 of 121 for the ML predictions. Under each counting rule, recorded accuracy stays close to 0.50. The cause was evaluation writes without a run identifier. Since version 0.2.0 the store accepts one write per ticker-day, and the first run of a day is the one kept.
 
 From version 0.2.0 the evaluation store enforces the same rule when it writes. Each row carries the identifier of the pipeline run that wrote it, a second write for a ticker-day keeps the first row and is logged, and a store that already holds more than one row for a ticker-day is refused until an explicit clean-up step keeps the first row of each day. No published figure changes.
 
-<p align="center"><picture>
+<p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/calibration.dark.svg">
   <img src="img/calibration.svg" alt="Hit rate by conviction bin with intervals, against the 0.50 line" width="640">
 </picture></p>

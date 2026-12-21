@@ -948,7 +948,8 @@ def svg_rows() -> list[dict[str, Any]]:
     return [
         r
         for r in read_traceability()
-        if str(r["figure"]).endswith(".svg") and not str(r["figure"]).endswith((".dark.svg", "/banner.svg"))
+        if str(r["figure"]).endswith(".svg")
+        and not str(r["figure"]).endswith((".dark.svg", "/banner.svg", "/banner.dark.svg"))
     ]
 
 

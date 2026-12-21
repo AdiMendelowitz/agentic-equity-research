@@ -40,15 +40,15 @@ z
    </g>
    <g id="PolyCollection_1">
     <defs>
-     <path id="m7081a256a4" d="M 53.08 -227.872689 
+     <path id="m466410d67b" d="M 53.08 -227.872689 
 L 53.08 -243.991152 
 L 112.84 -243.991152 
 L 112.84 -227.872689 
 z
-" style="stroke: #0ea5e9"/>
+" style="stroke: #f2f2f2"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#m7081a256a4" x="0" y="280.8" style="fill: #0ea5e9; stroke: #0ea5e9"/>
+     <use xlink:href="#m466410d67b" x="0" y="280.8" style="fill: #f2f2f2; stroke: #f2f2f2"/>
     </g>
    </g>
    <g id="PolyCollection_2">
@@ -66,28 +66,28 @@ z
    </g>
    <g id="PolyCollection_3">
     <defs>
-     <path id="mb17157c608" d="M 126.12 -227.872689 
+     <path id="m01a3e12080" d="M 126.12 -227.872689 
 L 126.12 -243.991152 
 L 199.16 -243.991152 
 L 199.16 -227.872689 
 z
-" style="stroke: #d9774e"/>
+" style="stroke: #ff5a4e"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#mb17157c608" x="0" y="280.8" style="fill: #d9774e; stroke: #d9774e"/>
+     <use xlink:href="#m01a3e12080" x="0" y="280.8" style="fill: #ff5a4e; stroke: #ff5a4e"/>
     </g>
    </g>
    <g id="PolyCollection_4">
     <defs>
-     <path id="md68e04ea1f" d="M 53.08 -202.687589 
+     <path id="mfa664ca636" d="M 53.08 -202.687589 
 L 53.08 -218.806053 
 L 185.88 -218.806053 
 L 185.88 -202.687589 
 z
-" style="stroke: #0ea5e9"/>
+" style="stroke: #f2f2f2"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#md68e04ea1f" x="0" y="280.8" style="fill: #0ea5e9; stroke: #0ea5e9"/>
+     <use xlink:href="#mfa664ca636" x="0" y="280.8" style="fill: #f2f2f2; stroke: #f2f2f2"/>
     </g>
    </g>
    <g id="PolyCollection_5">
@@ -105,28 +105,28 @@ z
    </g>
    <g id="PolyCollection_6">
     <defs>
-     <path id="m96f9649fb2" d="M 199.16 -202.687589 
+     <path id="m0cea640d09" d="M 199.16 -202.687589 
 L 199.16 -218.806053 
 L 272.2 -218.806053 
 L 272.2 -202.687589 
 z
-" style="stroke: #d9774e"/>
+" style="stroke: #ff5a4e"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#m96f9649fb2" x="0" y="280.8" style="fill: #d9774e; stroke: #d9774e"/>
+     <use xlink:href="#m0cea640d09" x="0" y="280.8" style="fill: #ff5a4e; stroke: #ff5a4e"/>
     </g>
    </g>
    <g id="PolyCollection_7">
     <defs>
-     <path id="m5b17d2b521" d="M 53.08 -177.50249 
+     <path id="m0ac6cec5e7" d="M 53.08 -177.50249 
 L 53.08 -193.620953 
 L 258.92 -193.620953 
 L 258.92 -177.50249 
 z
-" style="stroke: #0ea5e9"/>
+" style="stroke: #f2f2f2"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#m5b17d2b521" x="0" y="280.8" style="fill: #0ea5e9; stroke: #0ea5e9"/>
+     <use xlink:href="#m0ac6cec5e7" x="0" y="280.8" style="fill: #f2f2f2; stroke: #f2f2f2"/>
     </g>
    </g>
    <g id="PolyCollection_8">
@@ -144,28 +144,28 @@ z
    </g>
    <g id="PolyCollection_9">
     <defs>
-     <path id="m114bda498d" d="M 272.2 -177.50249 
+     <path id="m45c2caeec5" d="M 272.2 -177.50249 
 L 272.2 -193.620953 
 L 345.24 -193.620953 
 L 345.24 -177.50249 
 z
-" style="stroke: #d9774e"/>
+" style="stroke: #ff5a4e"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#m114bda498d" x="0" y="280.8" style="fill: #d9774e; stroke: #d9774e"/>
+     <use xlink:href="#m45c2caeec5" x="0" y="280.8" style="fill: #ff5a4e; stroke: #ff5a4e"/>
     </g>
    </g>
    <g id="PolyCollection_10">
     <defs>
-     <path id="m9012e628a9" d="M 53.08 -152.31739 
+     <path id="me01fd6a547" d="M 53.08 -152.31739 
 L 53.08 -168.435854 
 L 331.96 -168.435854 
 L 331.96 -152.31739 
 z
-" style="stroke: #0ea5e9"/>
+" style="stroke: #f2f2f2"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#m9012e628a9" x="0" y="280.8" style="fill: #0ea5e9; stroke: #0ea5e9"/>
+     <use xlink:href="#me01fd6a547" x="0" y="280.8" style="fill: #f2f2f2; stroke: #f2f2f2"/>
     </g>
    </g>
    <g id="PolyCollection_11">
@@ -183,28 +183,28 @@ z
    </g>
    <g id="PolyCollection_12">
     <defs>
-     <path id="md79a3a3321" d="M 345.24 -152.31739 
+     <path id="ma5e9b07776" d="M 345.24 -152.31739 
 L 345.24 -168.435854 
 L 418.28 -168.435854 
 L 418.28 -152.31739 
 z
-" style="stroke: #d9774e"/>
+" style="stroke: #ff5a4e"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#md79a3a3321" x="0" y="280.8" style="fill: #d9774e; stroke: #d9774e"/>
+     <use xlink:href="#ma5e9b07776" x="0" y="280.8" style="fill: #ff5a4e; stroke: #ff5a4e"/>
     </g>
    </g>
    <g id="PolyCollection_13">
     <defs>
-     <path id="m0e5aef8963" d="M 53.08 -127.132291 
+     <path id="m080f74347f" d="M 53.08 -127.132291 
 L 53.08 -143.250755 
 L 405 -143.250755 
 L 405 -127.132291 
 z
-" style="stroke: #0ea5e9"/>
+" style="stroke: #f2f2f2"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#m0e5aef8963" x="0" y="280.8" style="fill: #0ea5e9; stroke: #0ea5e9"/>
+     <use xlink:href="#m080f74347f" x="0" y="280.8" style="fill: #f2f2f2; stroke: #f2f2f2"/>
     </g>
    </g>
    <g id="PolyCollection_14">
@@ -222,28 +222,28 @@ z
    </g>
    <g id="PolyCollection_15">
     <defs>
-     <path id="m8647320071" d="M 418.28 -127.132291 
+     <path id="m003305a849" d="M 418.28 -127.132291 
 L 418.28 -143.250755 
 L 491.32 -143.250755 
 L 491.32 -127.132291 
 z
-" style="stroke: #d9774e"/>
+" style="stroke: #ff5a4e"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#m8647320071" x="0" y="280.8" style="fill: #d9774e; stroke: #d9774e"/>
+     <use xlink:href="#m003305a849" x="0" y="280.8" style="fill: #ff5a4e; stroke: #ff5a4e"/>
     </g>
    </g>
    <g id="PolyCollection_16">
     <defs>
-     <path id="mead8335857" d="M 53.08 -101.947191 
+     <path id="m98b3d033e3" d="M 53.08 -101.947191 
 L 53.08 -118.065655 
 L 491.32 -118.065655 
 L 491.32 -101.947191 
 z
-" style="stroke: #0ea5e9; stroke-opacity: 0.55"/>
+" style="stroke: #f2f2f2; stroke-opacity: 0.55"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#mead8335857" x="0" y="280.8" style="fill: #0ea5e9; fill-opacity: 0.55; stroke: #0ea5e9; stroke-opacity: 0.55"/>
+     <use xlink:href="#m98b3d033e3" x="0" y="280.8" style="fill: #f2f2f2; fill-opacity: 0.55; stroke: #f2f2f2; stroke-opacity: 0.55"/>
     </g>
    </g>
    <g id="PolyCollection_17">
@@ -261,15 +261,15 @@ z
    </g>
    <g id="PolyCollection_18">
     <defs>
-     <path id="ma3c5389a79" d="M 504.6 -101.947191 
+     <path id="m9ceb608aaa" d="M 504.6 -101.947191 
 L 504.6 -118.065655 
 L 584.28 -118.065655 
 L 584.28 -101.947191 
 z
-" style="stroke: #8b5cf6"/>
+" style="stroke: #8a8a8a"/>
     </defs>
     <g clip-path="url(#p86551b14c9)">
-     <use xlink:href="#ma3c5389a79" x="0" y="280.8" style="fill: #8b5cf6; stroke: #8b5cf6"/>
+     <use xlink:href="#m9ceb608aaa" x="0" y="280.8" style="fill: #8a8a8a; stroke: #8a8a8a"/>
     </g>
    </g>
    <g id="matplotlib.axis_1">
@@ -505,7 +505,7 @@ L 142.761797 248.613188
 L 142.761797 242.313187 
 L 124.761797 242.313187 
 z
-" style="fill: #0ea5e9; stroke: #0ea5e9; stroke-linejoin: miter"/>
+" style="fill: #f2f2f2; stroke: #f2f2f2; stroke-linejoin: miter"/>
    </g>
    <g id="text_18">
     <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #e8ecf5" x="149.961797" y="248.613188" transform="rotate(-0 149.961797 248.613188)">training rows</text>
@@ -527,7 +527,7 @@ L 313.327266 248.613188
 L 313.327266 242.313187 
 L 295.327266 242.313187 
 z
-" style="fill: #d9774e; stroke: #d9774e; stroke-linejoin: miter"/>
+" style="fill: #ff5a4e; stroke: #ff5a4e; stroke-linejoin: miter"/>
    </g>
    <g id="text_20">
     <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #e8ecf5" x="320.527266" y="248.613188" transform="rotate(-0 320.527266 248.613188)">validation fold, 55 rows</text>
@@ -538,7 +538,7 @@ L 313.327266 262.113891
 L 313.327266 255.813891 
 L 295.327266 255.813891 
 z
-" style="fill: #8b5cf6; stroke: #8b5cf6; stroke-linejoin: miter"/>
+" style="fill: #8a8a8a; stroke: #8a8a8a; stroke-linejoin: miter"/>
    </g>
    <g id="text_21">
     <text style="font-size: 9px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #e8ecf5" x="320.527266" y="262.113891" transform="rotate(-0 320.527266 262.113891)">holdout block, 60 rows, scored only</text>

@@ -35,7 +35,7 @@ The control files carry one row per seed and signal strength. Version 3 records 
 
 ## Unit of analysis
 
-The unit is the ticker-day, meaning one brief per ticker and day. The README reports 2,321 ticker-days across 51 tickers. Of these, 749 were actionable calls (BUY, SELL or AVOID) and 629 of those were resolved against a five-day forward return; HOLD days carry no scored outcome.
+The unit is the ticker-day, meaning one brief per ticker and day. The [evaluation page](../evaluation.md) reports 2,321 ticker-days across 51 tickers. Of these, 749 were actionable calls (BUY, SELL or AVOID) and 629 of those were resolved against a five-day forward return; HOLD days carry no scored outcome.
 
 The universe is 50 widely followed US-listed names adopted by the author in the predecessor private project, plus SolarEdge (SEDG) added by the author. The selection date was not recorded. The list was chosen with knowledge of market attention at the time, so results speak for these names only.
 
@@ -66,13 +66,13 @@ The control data are synthetic. The evaluation aggregates were scored on real re
 
 ## What is deliberately absent
 
-No real evaluation observation is published at row level. The evaluation aggregates carry no ticker, week or date dimension. Synthetic control rows and run dates are published. See "Limits" in the README.
+No real evaluation observation is published at row level. The evaluation aggregates carry no ticker, week or date dimension. Synthetic control rows and run dates are published. See "Limits" on the [evaluation page](../evaluation.md#limits).
 
 ## Known issues
 
 Open limitations are tracked as public issues with the `known-limitation` label: https://github.com/AdiMendelowitz/agentic-equity-research/issues?q=label%3Aknown-limitation
 
-The README "Limits" section lists further caveats, including small samples (629 resolved calls and 120 resolved ML predictions) and the fact that the recorded ML accuracy and the training target are not the same quantity.
+The "Limits" section of the [evaluation page](../evaluation.md#limits) lists further caveats, including small samples (629 resolved calls and 120 resolved ML predictions) and the fact that the recorded ML accuracy and the training target are not the same quantity.
 
 ## Licence
 

@@ -14,3 +14,7 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    # The evaluation contract pins pandas and pandas-market-calendars, so Dependabot leaves both alone.
+    ignore:
+      - dependency-name: "pandas"
+      - dependency-name: "pandas-market-calendars"

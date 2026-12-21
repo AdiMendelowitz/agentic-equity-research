@@ -24,7 +24,7 @@ MARKDOWN = [ROOT / "README.md", ROOT / "CHANGELOG.md", *sorted((ROOT / "docs").r
 EXPECTED_MERMAID = {"README.md": 2, "docs/evaluation.md": 2, "docs/architecture.md": 3}
 EXPECTED_IMAGES = {"README.md": 3, "docs/evaluation.md": 3, "docs/architecture.md": 0}  # figures shown as pictures
 LOCAL_IMG = r'<img src="(?!https?:)([^"]+)"'
-BANNERS = {"README.md": 1, "docs/evaluation.md": 0, "docs/architecture.md": 0}  # the H1 banner is a single image
+BANNERS = {"README.md": 1, "docs/evaluation.md": 0, "docs/architecture.md": 0}  # the H1 banner is one picture
 
 
 def _load() -> ModuleType:
@@ -104,7 +104,7 @@ def test_every_figure_embed_is_a_picture_with_a_dark_source() -> None:
     for name, expected in EXPECTED_IMAGES.items():
         text = PAGES[name]
         assert len(re.findall(LOCAL_IMG, text)) == expected + BANNERS[name], name
-        assert len(re.findall(r"<picture>", text)) == expected, name
+        assert len(re.findall(r"<picture>", text)) == expected + BANNERS[name], name
         for light in re.findall(r'<img src="(?!https?:)([^"]+)\.svg"', text):
             if light.endswith("banner"):
                 continue
