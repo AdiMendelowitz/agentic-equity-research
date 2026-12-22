@@ -73,4 +73,8 @@ jobs:
           set -- "$@" --ignore-vuln PYSEC-2026-4405
           # PYSEC-2026-4406 orjson 3.13.0 via langgraph: no fixed release, never imported, tracing off; expires 2027-02-28
           set -- "$@" --ignore-vuln PYSEC-2026-4406
+          # CVE-2026-92786 lightgbm 4.7.0: no fixed release, out-of-bounds write only when SHAP runs on a crafted text model file; models are trained in process and never loaded from files; expires 2027-02-28
+          set -- "$@" --ignore-vuln CVE-2026-92786
+          # CVE-2026-137940 pillow 13.0.0 via matplotlib: no fixed release, crash only in ImageMath divide or modulo; ImageMath is never used; expires 2027-02-28
+          set -- "$@" --ignore-vuln CVE-2026-137940
           uvx pip-audit==2.10.1 --disable-pip --no-deps -r audit-requirements.txt "$@"

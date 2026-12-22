@@ -275,29 +275,82 @@ BANNER_THEMES = {"light": "banner.svg", "dark": "banner.dark.svg"}
 def test_banner_quotes_are_computed_from_the_data(theme: str) -> None:
     svg = (IMG_DIR / BANNER_THEMES[theme]).read_text(encoding="utf-8")
     quotes = build_figures.banner_quotes()
+    zero = build_figures.v3_points()[0]
     shown = {
         "control_top": ">0.565<",
-        "oos_hit": f">{101 / 196:.3f}<",
-        "paid_pct": ">14.0%<",
-        "oos_down": f"always down {118 / 196:.3f}<",
-        "calls": ">7,033 model calls<",
-        "free_pct": ">82% on free venues<",
-        "oos_right": ">out of sample: 101 of 196 right<",
-        "down_right": ">always down: 118 of 196<",
-        "paid_m": ">2.28M of 16.29M<",
+        "oos_right": ">101 of 196<",
+        "down_right": ">always down: 118<",
+        "free_pct": ">82%<",
+        "calls": ">7,033 calls logged<",
+        "zero_pass": ">4 of 46<",
+        "chance": ">chance is 0.50<",
     }
     for key, fragment in shown.items():
         assert fragment in svg, (key, fragment)
-    assert quotes["control_top"] == "0.565" and quotes["oos_hit"] == f"{101 / 196:.3f}"
-    assert quotes["oos_down"] == f"{118 / 196:.3f}" and quotes["free_pct"] == "82%" and quotes["paid_pct"] == "14.0%"
-    assert quotes["calls"] == "7,033" and quotes["paid_m"] == "2.28M" and quotes["tokens_m"] == "16.29M"
-    assert "0.516 at s = 0.0, 0.530 at s = 0.3, 0.565 at s = 0.6" in svg
+    assert quotes["control_top"] == "0.565" and quotes["oos_right"] == "101" and quotes["down_right"] == "118"
+    assert quotes["oos_n"] == "196" and quotes["free_pct"] == "82%" and quotes["calls"] == "7,033"
+    assert (quotes["zero_pass"], quotes["zero_seeds"]) == (str(zero.gate_passed), str(zero.seeds)) == ("4", "46")
+    assert "Five LLM agents and an ML gate, scored against a pre-registered contract" in svg
     assert svg == build_figures.fig_banner(theme)
     assert "<metadata" not in svg and "c2pa" not in svg
     assert 'role="img"' in svg and "<title>" in svg and 'aria-label="Agentic Equity Research.' in svg
+    label = re.search(r'aria-label="([^"]*)"', svg)
+    assert label is not None
+    for fact in ("0.565", "101 of 196", "always down: 118", "82%", "7,033 calls logged", "4 of 46"):
+        assert fact in label.group(1), fact
 
 
 @pytest.mark.parametrize("theme", sorted(BANNER_THEMES))
 def test_an_edited_banner_quote_is_detected(theme: str) -> None:
     svg = (IMG_DIR / BANNER_THEMES[theme]).read_text(encoding="utf-8")
-    assert svg.replace(">0.515<", ">0.516<") != build_figures.fig_banner(theme)
+    assert ">4 of 46<" in svg
+    assert svg.replace(">4 of 46<", ">5 of 46<") != build_figures.fig_banner(theme)
+
+
+def _texts(name: str) -> list[str]:
+    return re.findall(r"<text[^>]*>([^<]*)</text>", (IMG_DIR / name).read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("name", ["answer.svg", "answer.dark.svg"])
+def test_answer_figure_draws_the_counts_and_words_of_the_readme_table(name: str) -> None:
+    blob = " | ".join(_texts(name))
+    correct, down, up, resolved = build_figures.rule_baselines()
+    counts = build_figures.baseline_counts()
+    n = counts["call"][1]
+    skill, gate_n = build_figures.brier_skill()
+    first, second, _, paid, total = build_figures.routing_counts()
+    expected = [
+        f"{correct} of {resolved}",
+        f"{down} of {resolved}",
+        f"{up} of {resolved}",
+        f"Development sample, {resolved} resolved calls",
+        f"One exploratory block, {n} rows",
+        f"{counts['call'][0]} of {n}",
+        f"{counts['always_down'][0]} of {n}",
+        f"{counts['base_rate'][0]} of {n}",
+        f"{counts['momentum'][0]} of {n}",
+        f"{gate_n} out-of-sample rows",
+        f"Brier skill {skill:.2f}",
+        f"{first:,} ({100 * first / total:.0f}%)",
+        f"{second:,} ({100 * second / total:.0f}%)",
+        f"{paid:,} ({100 * paid / total:.0f}%)",
+        f"What it cost: {total:,} model calls over 33 logged runs",
+        "Yes",
+        "Not shown",
+        "Not tested",
+    ]
+    for item in expected:
+        assert item in blob, item
+    assert (correct, down, up, resolved, gate_n) == (314, 350, 279, 629, 18)
+    assert skill == pytest.approx(-1.123662895)
+
+
+@pytest.mark.parametrize("name", ["routing.svg", "routing.dark.svg"])
+def test_routing_figure_draws_the_calls_of_every_venue(name: str) -> None:
+    blob = " | ".join(_texts(name))
+    first, second, local, paid, total = build_figures.routing_counts()
+    assert local == 0 and (first, second, paid, total) == (3121, 2674, 1238, 7033)
+    for count in (first, second, paid):
+        assert f"{count:,}" in blob and f"({100 * count / total:.0f}%)" in blob, count
+    assert "none" in blob and "logged" in blob
+    assert f"Filled and metered: {total:,} calls over 33 runs, none without usage" in blob

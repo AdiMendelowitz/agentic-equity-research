@@ -1,5 +1,33 @@
 [
   {
+    "figure": "docs/img/answer.dark.svg",
+    "data_files": [
+      "docs/data/eval_recommendation.csv",
+      "docs/data/detection_curve_v3.csv",
+      "docs/data/eval_baselines.csv",
+      "docs/data/eval_contract_rows.csv",
+      "docs/data/llm_usage.jsonl"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_answer",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the evaluation files are extracts of the private pipeline and are not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_answer_figure_draws_the_counts_and_words_of_the_readme_table",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/answer.svg",
+    "data_files": [
+      "docs/data/eval_recommendation.csv",
+      "docs/data/detection_curve_v3.csv",
+      "docs/data/eval_baselines.csv",
+      "docs/data/eval_contract_rows.csv",
+      "docs/data/llm_usage.jsonl"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_answer",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the evaluation files are extracts of the private pipeline and are not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_answer_figure_draws_the_counts_and_words_of_the_readme_table",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
     "figure": "docs/img/backtest_sharpe_distribution.dark.svg",
     "data_files": [
       "docs/data/eval_backtest_sharpe.csv"
@@ -20,28 +48,26 @@
     "report_section": "Life cycle: backtest"
   },
   {
-    "figure": "docs/img/banner.svg",
-    "data_files": [
-      "docs/data/detection_curve_v3.csv",
-      "docs/data/eval_baselines.csv",
-      "docs/data/eval_recommendation.csv",
-      "docs/data/llm_usage.jsonl"
-    ],
-    "producing_function": "docs/report/build_figures.py::fig_banner",
-    "regeneration_command": "uv run python docs/report/build_figures.py; the baseline and recommendation files are extracts of the private evaluation store and are not regenerable from the public tree (docs/cards/data-card.md)",
-    "pinning_test": "tests/test_report_figures.py::test_banner_quotes_are_computed_from_the_data",
-    "report_section": "Life cycle: evaluation"
-  },
-  {
     "figure": "docs/img/banner.dark.svg",
     "data_files": [
       "docs/data/detection_curve_v3.csv",
       "docs/data/eval_baselines.csv",
-      "docs/data/eval_recommendation.csv",
       "docs/data/llm_usage.jsonl"
     ],
     "producing_function": "docs/report/build_figures.py::fig_banner",
-    "regeneration_command": "uv run python docs/report/build_figures.py; the baseline and recommendation files are extracts of the private evaluation store and are not regenerable from the public tree (docs/cards/data-card.md)",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the baseline file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_banner_quotes_are_computed_from_the_data",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/banner.svg",
+    "data_files": [
+      "docs/data/detection_curve_v3.csv",
+      "docs/data/eval_baselines.csv",
+      "docs/data/llm_usage.jsonl"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_banner",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the baseline file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
     "pinning_test": "tests/test_report_figures.py::test_banner_quotes_are_computed_from_the_data",
     "report_section": "Life cycle: evaluation"
   },
@@ -203,6 +229,26 @@
     "producing_function": "docs/report/build_figures.py::fig_recommendation",
     "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
     "pinning_test": "tests/test_report_figures.py::test_committed_figures_match_a_fresh_build",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/routing.dark.svg",
+    "data_files": [
+      "docs/data/llm_usage.jsonl"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_routing",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the usage ledger is an extract of the private pipeline and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_routing_figure_draws_the_calls_of_every_venue",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/routing.svg",
+    "data_files": [
+      "docs/data/llm_usage.jsonl"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_routing",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the usage ledger is an extract of the private pipeline and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_report_figures.py::test_routing_figure_draws_the_calls_of_every_venue",
     "report_section": "Life cycle: evaluation"
   },
   {

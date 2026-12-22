@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
 DOCS = [README, *sorted(p for p in (ROOT / "docs").rglob("*.md") if "prereg" not in p.relative_to(ROOT).parts)]
 FENCE = re.compile(r"```.*?```", re.DOTALL)
+ICON_DIR = "docs/img/icons/"
 README_WORD_LIMIT = 1600
 HEADER_WORD_LIMIT = 80
 EMOJI = re.compile("[\U0001f000-\U0001faff\u2600-\u27bf\u2b50\u2b06\ufe0f]")
@@ -51,8 +52,10 @@ def test_no_hex_colour_that_trips_the_redaction_scan() -> None:
 def test_every_image_has_alt_text_and_every_picture_has_an_existing_dark_source() -> None:
     for path in DOCS:
         text = FENCE.sub("", _read(path))
-        for alt in re.findall(r"<img\b[^>]*\balt=\"([^\"]*)\"", text):
-            assert alt.strip(), path.name
+        for tag in re.findall(r"<img\b[^>]*>", text):
+            alt = re.search(r"\balt=\"([^\"]*)\"", tag)
+            assert alt is not None, path.name
+            assert alt.group(1).strip() or ICON_DIR in tag, path.name
         assert len(re.findall(r"<img\b", text)) == len(re.findall(r"<img\b[^>]*\balt=\"", text)), path.name
         for block in re.findall(r"<picture>.*?</picture>", text, flags=re.DOTALL):
             dark = re.search(r'media="\(prefers-color-scheme: dark\)" srcset="([^"]+)"', block)
@@ -79,7 +82,7 @@ def test_every_mermaid_block_has_an_accessible_title_and_description() -> None:
             blocks += 1
             for key in ("accTitle", "accDescr"):
                 assert re.search(rf"^[ \t]*{key}:[ \t]*\S", block, flags=re.M), (path.name, key)
-    assert blocks == 7
+    assert blocks == 6
 
 
 def test_token_table_is_recomputed_from_the_usage_ledger_and_the_shares_sum_to_100() -> None:
@@ -110,37 +113,110 @@ def test_token_table_is_recomputed_from_the_usage_ledger_and_the_shares_sum_to_1
         line("Total", [sum(x) for x in zip(free, paid, strict=True)], 100.0, True),
     ]
     readme = _read(README)
-    assert f"### Token P&L, 30 September to 9 November 2026, {len(runs)} runs" in readme
+    assert f"<summary><strong>Token P&L, 30 September to 9 November 2026, {len(runs)} runs</strong></summary>" in readme
     assert runs[0]["ts"].startswith("2026-09-30") and runs[-1]["ts"].startswith("2026-11-09")
     for row in expected:
         assert row in readme.splitlines(), row
     assert round(share(free), 1) + round(share(paid), 1) == 100.0
 
 
-SWISS_SERIES = {
-    "light": {"blue": "#111111", "orange": "#D10A11", "purple": "#8A8A8A", "green": "#8A8A8A"},
-    "dark": {"blue": "#F2F2F2", "orange": "#FF5A4E", "purple": "#8A8A8A", "green": "#8A8A8A"},
+ROLE_COLOURS = {
+    "light": {
+        "blue": "#2E6F8E",
+        "orange": "#6A4BA8",
+        "pink": "#9B3F73",
+        "purple": "#1F7258",
+        "green": "#93602A",
+        "ruby": "#9A3346",
+        "grey": "#5D6673",
+        "dark": "#1F242B",
+        "vermillion": "#1F242B",
+        "muted": "#4B5B6B",
+        "card": "#F6F7F8",
+        "edge": "#E3E6EA",
+        "band": "#E6E4EE",
+        "on": "#FAFAF7",
+    },
+    "dark": {
+        "blue": "#5FB0C9",
+        "orange": "#a894d8",
+        "pink": "#D483AE",
+        "purple": "#5BB894",
+        "green": "#D1A15C",
+        "ruby": "#D57585",
+        "grey": "#9AA3AE",
+        "dark": "#E3E7EC",
+        "vermillion": "#E3E7EC",
+        "muted": "#9AA4B1",
+        "card": "#161B22",
+        "edge": "#2A313B",
+        "band": "#252C40",
+        "on": "#10141F",
+    },
 }
+ICON_HEADINGS = {
+    "The answer in one picture": "answer",
+    "The ML": "ml",
+    "Results at a glance": "results",
+    "Does the harness detect a signal that exists?": "control",
+    "Model calls, routed like orders": "routing",
+    "What the evaluation found": "found",
+    "How it works": "how",
+}
+FOLDED = (
+    "Token P&L, 30 September to 9 November 2026,",
+    "Quick start",
+    "Engineering at a glance",
+    "What the tests check",
+    "Limits",
+    "Roadmap",
+)
 
 
-def test_nothing_is_centred_in_the_readme_or_the_top_level_docs() -> None:
-    for path in [README, *sorted((ROOT / "docs").glob("*.md"))]:
+def test_only_the_readme_front_is_centred() -> None:
+    for path in sorted((ROOT / "docs").glob("*.md")):
         assert 'align="center"' not in _read(path), path.name
+    assert _read(README).count('<h1 align="center">') == 1
 
 
 def test_the_readme_h1_is_a_picture_with_a_dark_banner_source() -> None:
-    h1 = re.search(r"<h1>(.*?)</h1>", _read(README), flags=re.DOTALL)
+    h1 = re.search(r'<h1 align="center">(.*?)</h1>', _read(README), flags=re.DOTALL)
     assert h1 is not None
     assert "<picture>" in h1.group(1)
     assert 'media="(prefers-color-scheme: dark)" srcset="docs/img/banner.dark.svg"' in h1.group(1)
     assert '<img src="docs/img/banner.svg"' in h1.group(1)
 
 
-def test_the_series_colours_are_the_swiss_ink_grey_and_red() -> None:
+def test_the_series_colours_are_the_role_palette() -> None:
     source = _read(ROOT / "docs" / "report" / "build_figures.py")
-    for theme, expected in SWISS_SERIES.items():
+    for theme, expected in ROLE_COLOURS.items():
         block = re.search(rf'"{theme}": \{{(.*?)\}}', source[source.index("PALETTES = {") :], flags=re.DOTALL)
         assert block is not None
         found = dict(re.findall(r'"(\w+)": "(#[0-9A-Fa-f]{6})"', block.group(1)))
         for key, colour in expected.items():
-            assert found[key] == colour, (theme, key)
+            assert found[key].upper() == colour.upper(), (theme, key)
+
+
+def test_each_main_heading_carries_its_icon_and_the_icon_is_licensed() -> None:
+    readme = _read(README)
+    notice = _read(ROOT / "docs" / "img" / "icons" / "NOTICE.md")
+    for heading, icon in ICON_HEADINGS.items():
+        line = f'## <img src="{ICON_DIR}{icon}.svg" width="26" height="26" alt=""> {heading}'
+        assert line in readme.splitlines(), heading
+        svg = _read(ROOT / ICON_DIR / f"{icon}.svg")
+        assert re.search(r"<title>[^<]+</title>", svg), icon
+        assert "c2pa" not in svg and "<metadata" not in svg, icon
+        assert f"`{icon}.svg`" in notice, icon
+    assert len(re.findall(r'<img src="docs/img/icons/', readme)) == len(ICON_HEADINGS)
+
+
+def test_the_six_long_sections_are_folded_and_the_answer_table_sits_in_a_fold() -> None:
+    readme = _read(README)
+    summaries = re.findall(r"<details><summary><strong>(.*?)</strong></summary>", readme)
+    assert len(summaries) == len(FOLDED)
+    for summary, expected in zip(summaries, FOLDED, strict=True):
+        assert summary.startswith(expected), summary
+    assert readme.count("<details>") == readme.count("</details>")
+    fold = re.search(r"<details><summary>The same answer as a table</summary>(.*?)</details>", readme, flags=re.DOTALL)
+    assert fold is not None and "| Question | Evidence | Answer |" in fold.group(1)
+    assert "| Question | Evidence | Answer |" not in readme.replace(fold.group(0), "")

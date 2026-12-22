@@ -810,6 +810,9 @@ TIMELINE: tuple[tuple[str, str | None], ...] = (
 LIFECYCLE_ALTS: dict[str, str] = {
     "backtest_sharpe_distribution.svg": "Rows per backtest Sharpe-ratio bin, from the private backtesting step; a performance distribution that the "
     "public tree cannot rebuild",
+    "answer.svg": "The answer in one picture: five questions with a coloured verdict each and the evidence chart "
+    "beside it, then model calls by venue",
+    "routing.svg": "Model calls routed cheapest venue first, with the calls filled at each venue",
     "cv_geometry.svg": "Purged time-series cross-validation as laid out in the code: five training and validation "
     "folds, a purge gap and a holdout block",
     "hero_evidence.svg": "Three panels: recorded calls against two simple rules with Wilson intervals, the "

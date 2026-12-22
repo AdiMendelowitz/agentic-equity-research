@@ -2,6 +2,21 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.4.5 (22 December 2026)
+
+Changed
+- The README banner is centred. It shows the title, a metro-style agent pipeline and four outlined figure cards: the control at signal 0.6, the out-of-sample calls right, the share of model calls on free venues and the zero-signal seeds on which the gate passed. Every number is computed from `docs/data`, and both banners are built in a light and a dark version.
+- The figures use a role palette of cyan, violet, pink, emerald, amber, ruby and grey, with ink for text, in a light and a dark version. The version 3 control figure colours its seeds by strength, shows the pre-registered margin as a band and labels the seeds on which the gate passed. The cross-validation figure uses cyan, violet and amber.
+- One combined figure, "The answer in one picture", replaces the answer table and the three-panel hero figure in the README. The table moves word for word into a fold under the figure.
+- The model routing section shows a metro line of the routing, built from the usage ledger, in place of the Mermaid diagram. The architecture page keeps its own diagram.
+- Each main README heading carries one icon, and the token table, quick start, engineering table, test list, limits and roadmap are folds. No sentence of evidence changed.
+- The README and the figure tests follow the new layout: one Mermaid block, four pictures besides the banner, and a centred page front.
+
+Added
+- `docs/img/answer.svg` and `docs/img/routing.svg` with dark versions, traceability rows and tests that read their numbers from `docs/data`.
+- Seven section icons in `docs/img/icons/` with a notice of their sources and licences (Lucide under the ISC licence and Phosphor under the MIT licence).
+- Design guard tests for the role palette, the heading icons and their licence notice, and the folded sections.
+
 ## 0.4.4 (21 December 2026)
 
 Changed

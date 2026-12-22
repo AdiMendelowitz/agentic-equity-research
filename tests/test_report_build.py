@@ -586,7 +586,7 @@ def test_correction_paragraph_quotes_the_corrected_row(site: Path) -> None:
 
 
 TRACE_FILE = ROOT / "docs" / "report" / "traceability.json"
-TRACE_SHA256 = "a76b7acb6deb8a88ce1f5938bf47a70441ac7b33dc918a27f480cb91f6e27ab5"
+TRACE_SHA256 = "f5efaeb2fecab8d609932a26b9eb5cf20c352f6feb1fb0986cc39e681e9a0286"
 TRACE_KEYS = {"figure", "data_files", "producing_function", "regeneration_command", "pinning_test", "report_section"}
 TRACE_FORBIDDEN = (re.compile(r":\d+"), re.compile(r"notes/"), re.compile(r"eval\.db"), re.compile(r"[A-Za-z]:\\"))
 WILSON_CASES = ((0, 10), (10, 10), (314, 629), (1, 2))

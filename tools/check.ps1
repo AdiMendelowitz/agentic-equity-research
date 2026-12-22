@@ -61,7 +61,7 @@ Invoke-Step "page snapshot" "uv run pytest -q tests/test_reproduce.py::test_the_
 # The same export and ignore list as the audit job in .github/workflows/ci.yml; tests/test_ci_audit.py keeps them equal.
 New-Item -ItemType Directory -Force -Path (Join-Path $repo ".scratch") | Out-Null
 Invoke-Step "audit export" "uv export --locked --no-emit-project --all-extras --format requirements-txt --output-file .scratch\audit-requirements.txt" $true
-Invoke-Step "pip-audit" "uvx pip-audit==2.10.1 --disable-pip --no-deps -r .scratch\audit-requirements.txt --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406" $true
+Invoke-Step "pip-audit" "uvx pip-audit==2.10.1 --disable-pip --no-deps -r .scratch\audit-requirements.txt --ignore-vuln PYSEC-2026-4403 --ignore-vuln PYSEC-2026-4404 --ignore-vuln PYSEC-2026-4405 --ignore-vuln PYSEC-2026-4406 --ignore-vuln CVE-2026-92786 --ignore-vuln CVE-2026-137940" $true
 if (Test-Path -Path "src\aer\demo\cli.py") {
   Invoke-Step "demo smoke" "uv run aer-demo --tickers 2 --days 300" $true
 }

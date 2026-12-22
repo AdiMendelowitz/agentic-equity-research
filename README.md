@@ -1,16 +1,23 @@
-<h1><picture>
+<h1 align="center"><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/banner.dark.svg">
-  <img src="docs/img/banner.svg" alt="Agentic Equity Research. Three headline figures above the agent pipeline, each step with a measured figure" width="1000">
+  <img src="docs/img/banner.svg" alt="Agentic Equity Research. Four headline figures, each with its baseline, under the agent pipeline" width="1000">
 </picture></h1>
 
-<p><a href="https://github.com/AdiMendelowitz/agentic-equity-research/actions/workflows/ci.yml"><img src="https://github.com/AdiMendelowitz/agentic-equity-research/actions/workflows/ci.yml/badge.svg" alt="CI status"></a> <a href="https://adimendelowitz.github.io/agentic-equity-research/"><img src="https://img.shields.io/badge/evaluation%20report-live-D10A11?labelColor=3A3A3A&style=flat-square" alt="evaluation report live"></a> <a href="https://github.com/AdiMendelowitz/agentic-equity-research/issues/1"><img src="https://img.shields.io/badge/control%20v3-pre--registered-6E6E6E?labelColor=3A3A3A&style=flat-square" alt="control v3 pre-registered"></a> <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.12%20to%203.14-3A3A3A?labelColor=3A3A3A&style=flat-square" alt="python 3.12 to 3.14"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-3A3A3A?labelColor=3A3A3A&style=flat-square" alt="licence MIT"></a></p>
+<p align="center"><a href="https://github.com/AdiMendelowitz/agentic-equity-research/actions/workflows/ci.yml"><img src="https://github.com/AdiMendelowitz/agentic-equity-research/actions/workflows/ci.yml/badge.svg" alt="CI status"></a> <a href="https://adimendelowitz.github.io/agentic-equity-research/"><img src="https://img.shields.io/badge/evaluation%20report-live-1F7258?labelColor=1F242B&style=flat-square" alt="evaluation report live"></a> <a href="https://github.com/AdiMendelowitz/agentic-equity-research/issues/1"><img src="https://img.shields.io/badge/control%20v3-pre--registered-6A4BA8?labelColor=1F242B&style=flat-square" alt="control v3 pre-registered"></a> <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.12%20to%203.14-2E6F8E?labelColor=1F242B&style=flat-square" alt="python 3.12 to 3.14"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-5D6673?labelColor=1F242B&style=flat-square" alt="licence MIT"></a></p>
 
-<p><a href="https://adimendelowitz.github.io/agentic-equity-research/">Evaluation report</a>&emsp;<a href="#quick-start">Run the offline demo</a>&emsp;<a href="docs/cards/model-card.md">Model card</a></p>
+<p align="center"><a href="https://adimendelowitz.github.io/agentic-equity-research/">Evaluation report</a>&emsp;<a href="#quick-start">Run the offline demo</a>&emsp;<a href="docs/cards/model-card.md">Model card</a></p>
 
 > [!CAUTION]
 > A research demonstration, not investment advice and not a trading system. By default it runs offline on synthetic data and makes no model call.
 
-## The answer in one table
+## <img src="docs/img/icons/answer.svg" width="26" height="26" alt=""> The answer in one picture
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/answer.dark.svg">
+  <img src="docs/img/answer.svg" alt="Five questions with a coloured verdict each, the evidence chart beside each, and model calls by venue" width="900">
+</picture></p>
+
+<details><summary>The same answer as a table</summary>
 
 | Question | Evidence | Answer |
 | :-- | :-- | :-- |
@@ -20,12 +27,9 @@
 | Does the ML gate add value? | 18 out-of-sample rows | Not shown. Its Brier skill is negative |
 | Do five agents beat one model? | Nothing yet | Not tested. Roadmap item 5 |
 
-<p><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero_evidence.dark.svg">
-  <img src="docs/img/hero_evidence.svg" alt="Recorded hit rate against two simple rules, the pre-registered control and model calls by routing tier" width="900">
-</picture></p>
+</details>
 
-## The ML
+## <img src="docs/img/icons/ml.svg" width="26" height="26" alt=""> The ML
 
 **Task.** Does the five-day forward return beat a 10 basis point round-trip cost, per ticker and day? Every feature is computed from bars up to its own row.
 
@@ -42,18 +46,18 @@
 
 Open these first: [the purged splitter](src/aer/ml/models.py#L223)&emsp;[the future-bar leakage test](tests/ml/test_leakage.py#L72)&emsp;[the evaluation scorer](src/aer/evaluation/scoring.py#L280)
 
-## Results at a glance
+## <img src="docs/img/icons/results.svg" width="26" height="26" alt=""> Results at a glance
 
 On the development sample the recorded calls were right on 314 of 629, and always saying down was right on 350 of 629. In the one out-of-sample block they were right on 101 of 196, against 118 for always saying down. One block allows no hypothesis test, so no claim of skill and no claim of its absence follows.
 
 > [!NOTE]
 > The bounds, the contract timeline, what the evaluation supports and the 17 November correction are on the [evaluation page](docs/evaluation.md).
 
-## Does the harness detect a signal that exists?
+## <img src="docs/img/icons/control.svg" width="26" height="26" alt=""> Does the harness detect a signal that exists?
 
 <p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/detection_curve_v3.dark.svg">
-  <img src="docs/img/detection_curve_v3.svg" alt="Control version 3 balanced accuracy by signal strength, with per-seed points, intervals and the pre-registered margin" width="720">
+  <img src="docs/img/detection_curve_v3.svg" alt="Control version 3 balanced accuracy by signal strength, with per-seed points, intervals and the pre-registered margin" width="900">
 </picture></p>
 
 | Signal strength s | Ensemble balanced accuracy, every seed | Verdict |
@@ -64,29 +68,16 @@ On the development sample the recorded calls were right on 314 of 629, and alway
 
 The control is pre-registered. The intervals, the earlier controls and the 22 November 2026 correction are on the [evaluation page](docs/evaluation.md#does-the-harness-detect-a-signal-that-exists).
 
-## Model calls, routed like orders
+## <img src="docs/img/icons/routing.svg" width="26" height="26" alt=""> Model calls, routed like orders
 
 Every model call is routed the way a broker routes an order for best execution: the free venues are tried first, and the paid model fills only what they reject or cannot take.
 
-```mermaid
-flowchart LR
-    accTitle: Cheapest-first routing of model calls
-    accDescr: A model call tries the primary free provider, then the secondary free provider, then a local model, and reaches the paid fallback only when all three fail or the prompt is too long.
-    req([Model call]) --> p1[Free venue one] --> p2[Free venue two] --> loc[Local model] --> paid[Paid fallback]
-    p1 --> fill([Filled, usage metered])
-    p2 --> fill
-    loc --> fill
-    paid --> fill
-    classDef terminal fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
-    classDef free fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
-    classDef money fill:#FFFFFF,stroke:#D10A11,stroke-width:1.5px,color:#111111
-    class req,fill terminal
-    class p1,p2,loc free
-    class paid money
-    linkStyle default stroke:#595959,stroke-width:1.5px
-```
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/routing.dark.svg">
+  <img src="docs/img/routing.svg" alt="Model calls routed cheapest venue first, with calls filled at each venue" width="900">
+</picture></p>
 
-### Token P&L, 30 September to 9 November 2026, 33 runs
+<details><summary><strong>Token P&L, 30 September to 9 November 2026, 33 runs</strong></summary>
 
 | Line | Calls | Input tokens | Output tokens | Share of tokens |
 | :-- | --: | --: | --: | --: |
@@ -98,7 +89,9 @@ flowchart LR
 
 <sub>From <code>docs/data/llm_usage.jsonl</code>. No call was logged without usage, so nothing here is estimated.</sub>
 
-## Quick start
+</details>
+
+<details><summary><strong>Quick start</strong></summary>
 
 The package needs Python 3.12 to 3.14 (3.14 is the default) and [uv](https://docs.astral.sh/uv/).
 
@@ -140,11 +133,13 @@ Tickers: 5, predicted: 1, elapsed seconds: 13.5
 
 </details>
 
-## What the evaluation found
+</details>
+
+## <img src="docs/img/icons/found.svg" width="26" height="26" alt=""> What the evaluation found
 
 The recorded calls show no measurable edge over simple rules, in the development sample or in the one out-of-sample block. The contract, its timeline, the digest to verify and the 17 November 2026 correction are on the [evaluation page](docs/evaluation.md#what-the-evaluation-found).
 
-## How it works
+## <img src="docs/img/icons/how.svg" width="26" height="26" alt=""> How it works
 
 ```mermaid
 flowchart LR
@@ -159,13 +154,17 @@ flowchart LR
     gate --> abstain[Abstain]
     calib --> brief([Stored brief])
     abstain --> brief
-    classDef terminal fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
-    classDef code fill:#FFFFFF,stroke:#111111,stroke-width:1.5px,color:#111111
-    classDef agent fill:#FFFFFF,stroke:#8A8A8A,stroke-width:1.5px,color:#111111
+    classDef terminal fill:#1E2530,stroke:#9AA3AE,stroke-width:1.5px,color:#E3E7EC
+    classDef code fill:#1E2530,stroke:#5FB0C9,stroke-width:1.5px,color:#E3E7EC
+    classDef agent fill:#1E2530,stroke:#a894d8,stroke-width:1.5px,color:#E3E7EC
     class request,brief,abstain terminal
     class ind,post,calib code
-    class agents,synth,gate agent
-    linkStyle default stroke:#595959,stroke-width:1.5px
+    class agents agent
+    class synth llm
+    classDef llm fill:#1E2530,stroke:#D483AE,stroke-width:1.5px,color:#E3E7EC
+    class gate gatec
+    classDef gatec fill:#1E2530,stroke:#5BB894,stroke-width:1.5px,color:#E3E7EC
+    linkStyle default stroke:#9AA3AE,stroke-width:1.5px
 ```
 
 - Deterministic indicators run before any model call, in `src/aer/indicators/`.
@@ -174,7 +173,7 @@ flowchart LR
 
 The full pipeline, the routing cascade and the release path are on the [architecture page](docs/architecture.md).
 
-## Engineering at a glance
+<details><summary><strong>Engineering at a glance</strong></summary>
 
 | Area | What is in place |
 | :-- | :-- |
@@ -185,11 +184,15 @@ The full pipeline, the routing cascade and the release path are on the [architec
 | Documentation | A [data card and a model card](docs/cards/model-card.md) and five [decision records](docs/adr/README.md) |
 | Release safety | Sockets refused in tests, redaction scan, gitleaks, licence audit and a mypy ceiling |
 
-## What the tests check
+</details>
+
+<details><summary><strong>What the tests check</strong></summary>
 
 Leakage and label alignment, hermetic imports with sockets refused, the published data schemas, the pre-registered analysis rules, byte-identical figure builds and the counts quoted here. The full list is on the [architecture page](docs/architecture.md#what-the-tests-check).
 
-## Limits
+</details>
+
+<details><summary><strong>Limits</strong></summary>
 
 - Open defects found by outside review are tracked as public issues labelled known-limitation, with an overview in [issue 26](https://github.com/AdiMendelowitz/agentic-equity-research/issues/26).
 - No real evaluation observation is published at row level, and the evaluation aggregates carry no ticker, week or date dimension.
@@ -197,7 +200,9 @@ Leakage and label alignment, hermetic imports with sockets refused, the publishe
 
 Every known limit is on the [evaluation page](docs/evaluation.md#limits).
 
-## Roadmap
+</details>
+
+<details><summary><strong>Roadmap</strong></summary>
 
 The next release is about the ML, in this order:
 
@@ -207,6 +212,8 @@ The next release is about the ML, in this order:
 4. **A conformal gate.** Adaptive conformal abstention tested against the current gate, random abstention and a probability-margin rule at the same answer rate, with risk and coverage curves.
 5. **One agent against five.** The single well-prompted model, repeated single-agent sampling and the five-agent graph under a matched token budget, with cost and latency beside accuracy.
 6. **LLM look-ahead, measured prospectively.** Pinned model snapshots, a model id and prompt hash per call, and masked against unmasked inputs on the same cases.
+
+</details>
 
 ## Author and licence
 
