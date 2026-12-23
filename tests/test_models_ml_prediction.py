@@ -1,7 +1,13 @@
 """Tests for model additions."""
 
+from types import SimpleNamespace
+
+import numpy as np
+import pandas as pd
 import pytest
 
+from aer.ml.models import FittedEnsemble
+from aer.ml.predictor import BlendGate, Predictor
 from aer.models import AgentOutput, BacktestResult, InvestmentBrief, MLPrediction
 
 
@@ -133,51 +139,28 @@ class TestMLPredictionEnsembleFields:
         assert restored.ensemble_direction == "UP"
 
 
-class TestComputeEnsemble:
-    def test_skipped_returns_empty(self):
-        from aer.ml.ensemble import compute_ensemble
+class TestBlendPrediction:
+    def test_skipped_has_no_probability_or_direction(self):
+        ml = MLPrediction(ticker="X", prediction_skipped=True, model_used="none")
+        assert ml.prob_up is None and ml.direction is None
 
-        lgbm = MLPrediction(ticker="X", prediction_skipped=True, model_used="none")
-        logistic = MLPrediction(ticker="X", prediction_skipped=True, model_used="none")
-        assert compute_ensemble(lgbm, logistic, 0.55, 0.55) == {}
+    @pytest.mark.parametrize(
+        "lgbm,calibrated,logistic,f1,expected,direction",
+        [
+            (0.6, None, 0.4, (0.55, 0.55), 0.5, "UP"),  # equal weights, and 0.5 is UP
+            (0.4, 0.7, 0.4, (0.6, 0.4), 0.58, "UP"),  # calibrated over raw
+            (0.6, None, 0.4, (0.0, 0.0), 0.5, "UP"),  # zero F1 sum gives half weight
+            (0.45, None, 0.45, (0.55, 0.55), 0.45, "DOWN"),
+        ],
+    )
+    def test_blend(self, lgbm, calibrated, logistic, f1, expected, direction):
+        def _pipe(p):
+            return SimpleNamespace(predict_proba=lambda X: np.array([[1 - p, p]]))
 
-    def test_equal_f1_weights(self):
-        from aer.ml.ensemble import compute_ensemble
-
-        lgbm = MLPrediction(ticker="X", prob_up_raw=0.6, model_used="lightgbm")
-        logistic = MLPrediction(ticker="X", prob_up_raw=0.4, model_used="logistic")
-        result = compute_ensemble(lgbm, logistic, 0.55, 0.55)
-        assert result["ensemble_prob_up"] == pytest.approx(0.5, abs=1e-4)
-        assert result["ensemble_direction"] == "UP"  # 0.5 >= 0.5 -> UP
-
-    def test_calibrated_prob_used_over_raw(self):
-        from aer.ml.ensemble import compute_ensemble
-
-        lgbm = MLPrediction(ticker="X", prob_up_raw=0.4, calibrated_prob_up=0.7, model_used="lightgbm")
-        logistic = MLPrediction(ticker="X", prob_up_raw=0.4, model_used="logistic")
-        result = compute_ensemble(lgbm, logistic, 0.6, 0.4)
-        assert result["ensemble_direction"] == "UP"
-
-    def test_zero_f1_sum_no_error(self):
-        from aer.ml.ensemble import compute_ensemble
-
-        lgbm = MLPrediction(ticker="X", prob_up_raw=0.6, model_used="lightgbm")
-        logistic = MLPrediction(ticker="X", prob_up_raw=0.4, model_used="logistic")
-        result = compute_ensemble(lgbm, logistic, 0.0, 0.0)
-        assert isinstance(result, dict)
-        assert "ensemble_prob_up" in result
-
-    def test_none_prob_returns_empty(self):
-        from aer.ml.ensemble import compute_ensemble
-
-        lgbm = MLPrediction(ticker="X", prob_up_raw=0.6, model_used="lightgbm")
-        logistic = MLPrediction(ticker="X", prob_up_raw=None, model_used="logistic")
-        assert compute_ensemble(lgbm, logistic, 0.55, 0.55) == {}
-
-    def test_direction_down(self):
-        from aer.ml.ensemble import compute_ensemble
-
-        lgbm = MLPrediction(ticker="X", prob_up_raw=0.45, model_used="lightgbm")
-        logistic = MLPrediction(ticker="X", prob_up_raw=0.45, model_used="logistic")
-        result = compute_ensemble(lgbm, logistic, 0.55, 0.55)
-        assert result["ensemble_direction"] == "DOWN"
+        calibrator = None if calibrated is None else SimpleNamespace(predict=lambda p: np.array([calibrated]))
+        ens = FittedEnsemble(
+            ("a",), _pipe(lgbm), _pipe(logistic), calibrator, *f1, 0.0, 0.0, "logistic", True, None, None, 500, 0.5
+        )
+        probs, directions = Predictor(ens, BlendGate((0.6,) * 5)).predict(pd.DataFrame({"a": [0.0]}))
+        assert probs[0] == pytest.approx(expected)
+        assert directions == [direction]

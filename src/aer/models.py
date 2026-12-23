@@ -3,7 +3,7 @@
 from datetime import UTC, date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from aer.risk.models import (
     FactorLoadings,
@@ -273,7 +273,7 @@ class MLPrediction(BaseModel):
     ticker: str
     direction: Literal["UP", "DOWN"] | None = None
     prob_up_raw: float | None = None  # raw probability; no Platt calibration (see calibrated_prob_up)
-    cv_f1_macro: float | None = None
+    cv_f1_macro: float | None = None  # mean CV F1 of the selected member, the one in model_used
     cv_f1_std: float | None = None
     horizon_days: int = 5
     model_used: Literal["logistic", "lightgbm", "none"] = "lightgbm"
@@ -287,10 +287,23 @@ class MLPrediction(BaseModel):
     backtest_sharpe: float | None = None
     # Ensemble fields - all default None for backward compatibility
     calibrated_prob_up: float | None = None  # LightGBM Platt-calibrated probability
-    ensemble_prob_up: float | None = None  # F1-weighted soft vote result
-    ensemble_direction: Literal["UP", "DOWN"] | None = None  # derived from ensemble_prob_up
-    ml_tension: float | None = None  # abs(prob_up_raw - 0.5) when HOLD; measures ML conviction against neutral LLM
+    ensemble_prob_up: float | None = None  # no longer set: prob_up is the blend
+    ensemble_direction: Literal["UP", "DOWN"] | None = None  # no longer set: direction follows prob_up
+    ml_tension: float | None = None  # abs(prob_up - 0.5) when HOLD; measures ML conviction against neutral LLM
     as_of: datetime = Field(default_factory=_utcnow)
+    prob_up: float | None = None  # the scored number: the two-model blend
+    predictor_version: str | None = None
+    blend_cv_f1_mean: float | None = None  # the blend gate's statistics, which decide the abstention
+    blend_cv_f1_std: float | None = None
+
+    @model_validator(mode="after")
+    def _direction_follows_prob_up(self) -> "MLPrediction":
+        if self.prob_up is None:
+            if self.predictor_version is not None and not self.prediction_skipped:
+                raise ValueError(f"a {self.predictor_version} prediction that is not skipped needs prob_up")
+        elif self.direction != ("UP" if self.prob_up >= 0.5 else "DOWN"):
+            raise ValueError(f"direction {self.direction} does not follow prob_up {self.prob_up}")
+        return self
 
 
 # ---------------------------------------------------------------------------

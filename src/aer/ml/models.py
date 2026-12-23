@@ -10,7 +10,9 @@ Design notes:
   block is never used to fit anything; it only scores the Brier check (LightGBM, logistic, ensemble).
 - fit_ensemble returns a reusable FittedEnsemble (both final models refitted on the whole CV block, whether or
   not the gate passes); train_and_predict is built on top of it.
-- Combined skip: mean_f1 < CV_F1_MEAN_MINIMUM OR cv_f1_std > CV_F1_STD_HARD_LIMIT
+- train_and_predict reports the blend (aer.ml.predictor) and gates on it: skip when the forward cross-fitted
+  blend's mean_f1 < CV_F1_MEAN_MINIMUM OR cv_f1_std > CV_F1_STD_HARD_LIMIT. FittedEnsemble.gate_passed is the
+  member gate, which the pre-registered controls read.
 - model_used="none" when prediction_skipped=True
 """
 
@@ -21,7 +23,7 @@ import threading
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, cast
 
 import joblib
 import numpy as np
@@ -48,6 +50,7 @@ from aer.ml.constants import (
     MODEL_DIR,
     MODEL_RETENTION_DAYS,
     N_CV_SPLITS,
+    PREDICTOR_VERSION,
     PURGE_GAP_BARS,
     SEED,
 )
@@ -61,9 +64,10 @@ _MODEL_WRITE_LOCK = threading.Lock()
 HOLDOUT_FRACTION: float = 0.15
 
 
-def _make_lgbm() -> Any:
+def _make_lgbm(*, deterministic: bool = False) -> Any:
     import lightgbm as lgb  # local import - heavy dep
 
+    extra: dict[str, Any] = {"deterministic": True, "force_col_wise": True, "n_jobs": 1} if deterministic else {}
     return lgb.LGBMClassifier(
         n_estimators=LGBM_N_ESTIMATORS,
         num_leaves=LGBM_NUM_LEAVES,
@@ -74,6 +78,7 @@ def _make_lgbm() -> Any:
         random_state=SEED,
         is_unbalance=True,  # handle class imbalance in LightGBM
         verbose=-1,
+        **extra,
     )
 
 
@@ -220,11 +225,12 @@ def _fold_f1(y_true: np.ndarray, y_pred: np.ndarray) -> tuple[float, bool]:
     return float(score), single_class
 
 
-def _split_cv_holdout(n_rows: int) -> tuple[slice, slice]:
+# The default holdout_fraction leaves the split as it was before the parameter existed.
+def _split_cv_holdout(n_rows: int, *, holdout_fraction: float = HOLDOUT_FRACTION) -> tuple[slice, slice]:
     """Positional slices of the CV block and the holdout block, with PURGE_GAP_BARS rows dropped between them."""
-    n_holdout = int(n_rows * HOLDOUT_FRACTION)
+    n_holdout = int(n_rows * holdout_fraction)
     holdout_start = n_rows - n_holdout
-    cv_stop = max(holdout_start - PURGE_GAP_BARS, 0)
+    cv_stop = max(holdout_start - PURGE_GAP_BARS, 0) if n_holdout else n_rows  # no holdout, nothing to purge
     return slice(0, cv_stop), slice(holdout_start, n_rows)
 
 
@@ -287,7 +293,9 @@ def _holdout_brier(ens: FittedEnsemble, X_holdout: pd.DataFrame, y_holdout: np.n
         return None
 
 
-def fit_ensemble(feature_df: pd.DataFrame) -> FittedEnsemble | None:
+def fit_ensemble(
+    feature_df: pd.DataFrame, *, holdout_fraction: float = HOLDOUT_FRACTION, deterministic: bool = False
+) -> FittedEnsemble | None:
     """Cross-validate, calibrate on out-of-fold probabilities and refit both models on the CV block.
 
     Returns None when fewer than MIN_TRAINING_BARS rows carry a label. Both final models are always fitted,
@@ -300,7 +308,7 @@ def fit_ensemble(feature_df: pd.DataFrame) -> FittedEnsemble | None:
 
     X_all = train_df[list(features)]
     y_all: np.ndarray = train_df["label"].to_numpy(dtype=int)
-    cv_slice, holdout_slice = _split_cv_holdout(len(X_all))
+    cv_slice, holdout_slice = _split_cv_holdout(len(X_all), holdout_fraction=holdout_fraction)
     X_cv, y_cv = X_all.iloc[cv_slice], y_all[cv_slice]
     X_holdout, y_holdout = X_all.iloc[holdout_slice], y_all[holdout_slice]
 
@@ -308,7 +316,7 @@ def fit_ensemble(feature_df: pd.DataFrame) -> FittedEnsemble | None:
     splits = list(tscv.split(X_cv))
 
     logreg_pipe = _make_pipeline(_make_logistic())
-    lgbm_pipe = _make_pipeline(_make_lgbm())
+    lgbm_pipe = _make_pipeline(_make_lgbm(deterministic=deterministic))
     logreg_cv = _cross_validate(logreg_pipe, X_cv, y_cv, splits)
     lgbm_cv = _cross_validate(lgbm_pipe, X_cv, y_cv, splits)
     if logreg_cv.single_class_folds or lgbm_cv.single_class_folds:
@@ -321,9 +329,8 @@ def fit_ensemble(feature_df: pd.DataFrame) -> FittedEnsemble | None:
     # Model selection: higher mean F1 wins; tie → logistic (lighter, faster)
     use_lgbm = lgbm_cv.f1_scores.mean() > logreg_cv.f1_scores.mean()
     model_used = "lightgbm" if use_lgbm else "logistic"
-    # The gate and the out-of-fold Brier score below describe this selected single model. The pipeline then
-    # reports this model's prediction (selected_prediction) with the two-model ensemble probability beside it,
-    # so passing the gate does not show that the ensemble meets the criteria.
+    # The gate and the out-of-fold Brier score below describe this selected single model, so passing this gate does
+    # not show that the blend meets the criteria. The live path gates the blend itself (aer.ml.predictor).
     best_cv = lgbm_cv if use_lgbm else logreg_cv
     best_mean = float(best_cv.f1_scores.mean())
     best_std = float(best_cv.f1_scores.std())
@@ -357,90 +364,68 @@ def fit_ensemble(feature_df: pd.DataFrame) -> FittedEnsemble | None:
     return replace(ens, holdout_brier=_holdout_brier(ens, X_holdout, y_holdout))
 
 
-def selected_prediction(lgbm_ml: "MLPrediction", logistic_ml: "MLPrediction") -> "MLPrediction":
-    """Return the member the gate checked, by the rule fit_ensemble applies: higher mean CV F1, tie to logistic.
+def train_and_predict(feature_df: pd.DataFrame, ticker: str) -> "MLPrediction":
+    """Fit both models, gate the blend and return the blend's prediction for the latest bar.
 
-    Each prediction carries its own model's mean CV F1, so the choice here is the one the gate was computed on.
-    """
-    f1_lgbm = lgbm_ml.cv_f1_macro if lgbm_ml.cv_f1_macro is not None else float("-inf")
-    f1_logistic = logistic_ml.cv_f1_macro if logistic_ml.cv_f1_macro is not None else float("-inf")
-    return lgbm_ml if f1_lgbm > f1_logistic else logistic_ml
-
-
-def train_and_predict(feature_df: pd.DataFrame, ticker: str) -> tuple["MLPrediction", "MLPrediction"] | None:
-    """Train logistic + LightGBM on historical labelled data; return prediction for latest bar.
-
-    Returns (lgbm_ml, logistic_ml) tuple - both MLPrediction objects for ensemble use.
     feature_df: output of build_feature_matrix() - may contain NaN in 'label' column
                 for the most recent bars (no forward return available yet).
-    The reported Brier score is out of fold; the Brier check is scored on a holdout block that no fit has seen.
+    direction follows prob_up (the blend). prob_up_raw, model_used and brier_score_raw describe the member with
+    the higher CV F1, as do cv_f1_macro and cv_f1_std; calibrated_prob_up is the LightGBM member;
+    blend_cv_f1_mean and blend_cv_f1_std are the blend gate's.
     """
+    from aer.ml import predictor  # local import - predictor builds on this module
+
     available_features = [c for c in FEATURE_COLS if c in feature_df.columns]
     n_labelled = len(feature_df.dropna(subset=["label"]))
 
     ens = fit_ensemble(feature_df)
     if ens is None:
         logger.warning("%s: only %d labeled rows — skipping ML prediction", ticker, n_labelled)
-        _skipped = MLPrediction(
+        return MLPrediction(
             ticker=ticker,
             prediction_skipped=True,
             model_used="none",
             trained_on_bars=n_labelled,
             n_features=len(available_features),
+            predictor_version=PREDICTOR_VERSION,
         )
-        return _skipped, _skipped
 
-    model_used = ens.model_used
-    mean_f1 = ens.cv_f1_lgbm if model_used == "lightgbm" else ens.cv_f1_logistic
-    std_f1 = ens.cv_f1_std_lgbm if model_used == "lightgbm" else ens.cv_f1_std_logistic
-    up_rate = ens.up_rate
-    n_bars = ens.trained_on_bars
-
-    # Combined skip criterion: mean too low OR std too high
-    if not ens.gate_passed:
+    gate = predictor.blend_gate(*predictor.cv_block(feature_df))
+    common: dict[str, Any] = {
+        "ticker": ticker,
+        "cv_f1_macro": ens.cv_f1_lgbm if ens.model_used == "lightgbm" else ens.cv_f1_logistic,
+        "cv_f1_std": ens.cv_f1_std_lgbm if ens.model_used == "lightgbm" else ens.cv_f1_std_logistic,
+        "blend_cv_f1_mean": gate.f1_mean,
+        "blend_cv_f1_std": gate.f1_std,
+        "class_balance_up": ens.up_rate,
+        "trained_on_bars": ens.trained_on_bars,
+        "n_features": len(available_features),
+        "predictor_version": PREDICTOR_VERSION,
+    }
+    if not gate.passed:
         logger.info(
             "%s: prediction skipped — mean_f1=%.3f (min %.2f), std_f1=%.3f (max %.2f)",
             ticker,
-            mean_f1,
+            gate.f1_mean,
             CV_F1_MEAN_MINIMUM,
-            std_f1,
+            gate.f1_std,
             CV_F1_STD_HARD_LIMIT,
         )
-        _skipped = MLPrediction(
-            ticker=ticker,
-            prediction_skipped=True,
-            model_used="none",  # explicit "none", not the "lightgbm" default
-            cv_f1_macro=mean_f1,
-            cv_f1_std=std_f1,
-            class_balance_up=up_rate,
-            trained_on_bars=n_bars,
-            n_features=len(available_features),
-        )
-        return _skipped, _skipped
-
-    lgbm_pipe = ens.lgbm
-    logreg_pipe = ens.logistic
-    best_pipe = lgbm_pipe if model_used == "lightgbm" else logreg_pipe
-    calibrator = ens.calibrator
+        return MLPrediction(prediction_skipped=True, model_used="none", **common)
 
     # Predict on the latest available bar (last row of feature_df regardless of label)
     X_pred = feature_df[available_features].iloc[[-1]]
+    blend = predictor.Predictor(ens, gate)
+    probs, directions = blend.predict(X_pred)
 
-    lgbm_probs_pred = lgbm_pipe.predict_proba(X_pred)
-    lgbm_prob_up_raw = float(lgbm_probs_pred[0][1])
-
-    logreg_probs_pred = logreg_pipe.predict_proba(X_pred)
-    logreg_prob_up_raw = float(logreg_probs_pred[0][1])
-
-    # Apply calibrator to LightGBM prediction
+    lgbm_prob_up_raw = float(ens.lgbm.predict_proba(X_pred)[0][1])
+    member = ens.lgbm if ens.model_used == "lightgbm" else ens.logistic
     calibrated_prob_up: float | None = None
-    if calibrator is not None:
+    if ens.calibrator is not None:
         try:
-            calibrated_prob_up = float(calibrator.predict(np.array([lgbm_prob_up_raw]))[0])
-        except Exception as _calib_exc:
-            logger.warning("Calibrator predict failed for %s: %s", ticker, _calib_exc)
-
-    brier_score_raw = ens.oof_brier
+            calibrated_prob_up = float(ens.calibrator.predict(np.array([lgbm_prob_up_raw]))[0])
+        except Exception as exc:
+            logger.warning("Calibrator predict failed for %s: %s", ticker, exc)
 
     # Diagnostic on the holdout block, which no fit, including the calibrator, has seen. The comparison is
     # logged only: it is not returned and it gates nothing.
@@ -460,56 +445,27 @@ def train_and_predict(feature_df: pd.DataFrame, ticker: str) -> tuple["MLPredict
     else:
         logger.warning("Brier check unavailable for %s", ticker)
 
-    # Persist the selected single model, not the ensemble. The calibrator was fitted on LightGBM probabilities,
-    # so it is stored only beside the LightGBM pipeline (None otherwise, or if calibration failed).
-    today_str = date.today().isoformat()
-    model_path = MODEL_DIR / f"{ticker}_{today_str}.joblib"
-    saved_calibrator = calibrator if model_used == "lightgbm" else None
-    _atomic_save_model(
-        ticker,
-        model_path,
-        {"pipeline": best_pipe, "features": available_features, "calibrator": saved_calibrator},
-    )
+    blend.save(MODEL_DIR / f"{ticker}_{date.today().isoformat()}.joblib")
     _cleanup_old_models(ticker)
 
-    selected_prob_up = lgbm_prob_up_raw if model_used == "lightgbm" else logreg_prob_up_raw
+    prob_up = float(probs[0])
     logger.info(
-        "%s: model=%s, mean_f1=%.3f, std_f1=%.3f, direction=%s, prob_up=%.3f, bars=%d",
+        "%s: %s, mean_f1=%.3f, std_f1=%.3f, direction=%s, prob_up=%.3f, bars=%d",
         ticker,
-        model_used,
-        mean_f1,
-        std_f1,
-        "UP" if selected_prob_up >= 0.5 else "DOWN",
-        selected_prob_up,
-        n_bars,
+        PREDICTOR_VERSION,
+        gate.f1_mean,
+        gate.f1_std,
+        directions[0],
+        prob_up,
+        ens.trained_on_bars,
     )
-
-    # Build per-model MLPrediction objects for ensemble
-    lgbm_ml = MLPrediction(
-        ticker=ticker,
-        direction="UP" if lgbm_prob_up_raw >= 0.5 else "DOWN",
-        prob_up_raw=lgbm_prob_up_raw,
+    return MLPrediction(
+        direction=directions[0],
+        prob_up=prob_up,
+        prob_up_raw=float(member.predict_proba(X_pred)[0][1]),
         calibrated_prob_up=calibrated_prob_up,
-        cv_f1_macro=ens.cv_f1_lgbm,
-        cv_f1_std=ens.cv_f1_std_lgbm,
-        model_used="lightgbm",
-        trained_on_bars=n_bars,
-        n_features=len(available_features),
-        class_balance_up=up_rate,
-        brier_score_raw=brier_score_raw if model_used == "lightgbm" else None,
+        model_used=cast(Literal["logistic", "lightgbm"], ens.model_used),
+        brier_score_raw=ens.oof_brier,
         as_of=_utcnow(),
+        **common,
     )
-    logistic_ml = MLPrediction(
-        ticker=ticker,
-        direction="UP" if logreg_prob_up_raw >= 0.5 else "DOWN",
-        prob_up_raw=logreg_prob_up_raw,
-        cv_f1_macro=ens.cv_f1_logistic,
-        cv_f1_std=ens.cv_f1_std_logistic,
-        model_used="logistic",
-        trained_on_bars=n_bars,
-        n_features=len(available_features),
-        class_balance_up=up_rate,
-        brier_score_raw=brier_score_raw if model_used == "logistic" else None,
-        as_of=_utcnow(),
-    )
-    return lgbm_ml, logistic_ml

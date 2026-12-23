@@ -20,6 +20,10 @@ MIN_TRAINING_BARS: int = 400
 CV_F1_STD_HARD_LIMIT: float = 0.15
 CV_F1_MEAN_MINIMUM: float = 0.52  # minimum mean macro F1 the gate accepts, a hand-set threshold
 
+# The scored predictor. Bump the version when prob_up, direction or the gate changes meaning.
+PREDICTOR_VERSION: str = "blend-v1"
+DECISION_THRESHOLD: float = 0.5
+
 # LightGBM hyperparameters
 SEED: int = 42
 LGBM_N_ESTIMATORS: int = 200

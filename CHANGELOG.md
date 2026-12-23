@@ -2,6 +2,21 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.4.6 (23 December 2026)
+
+Changed
+- The live ML prediction is now the two-model blend. Its direction follows its probability at 0.5, and the version 3 control scored the same blend. Earlier releases stored one member's direction with the blend beside it.
+- The live gate is computed on the blend by forward cross-fitting over the five purged folds, with the same two thresholds. The pre-registered controls still read the member gate.
+- The saved model file holds both pipelines and the calibrator, and it replays the probability and the direction.
+- A cached prediction from an earlier predictor is retrained.
+- The demo prints the probability of an up move from the blend.
+- The demo labels that number `probability of an up move (blend)` and its score `Cross-validated macro F1 (blend gate)`, and on the five default synthetic tickers it now abstains on all five.
+- No published figure changes.
+
+Added
+- `prob_up`, `predictor_version`, `blend_cv_f1_mean` and `blend_cv_f1_std` on the prediction, and the `ml_prob_up`, `ml_predictor_version`, `ml_blend_cv_f1_mean` and `ml_blend_cv_f1_std` columns in the evaluation store.
+- Two named targets, one for the ML training label and one for the recorded-call endpoint, stated in the model card and the evaluation page.
+
 ## 0.4.5 (22 December 2026)
 
 Changed

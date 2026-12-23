@@ -32,6 +32,7 @@ from aer.ml.models import (
     fit_ensemble,
     train_and_predict,
 )
+from aer.ml.predictor import BlendGate
 
 N_LABELLED = 480
 N_UNLABELLED = 3
@@ -161,17 +162,15 @@ def test_train_and_predict_reports_out_of_fold_brier_and_holdout_check(caplog, m
     df = _frame()
     X_cv, y_cv, _ = _cv_block(df)
     monkeypatch.setattr(ml_models, "_cross_validate", _fixed_f1([0.6, 0.6, 0.6, 0.6, 0.6]))
+    monkeypatch.setattr("aer.ml.predictor.blend_gate", lambda *a, **k: BlendGate((0.6,) * 5))
     with caplog.at_level(logging.INFO, logger="aer.ml.models"):
         result = train_and_predict(df, "TEST")
 
-    assert result is not None
-    lgbm_ml, logistic_ml = result
-    assert not logistic_ml.prediction_skipped
-    assert logistic_ml.model_used == "logistic"
-    assert lgbm_ml.brier_score_raw is None
+    assert not result.prediction_skipped
+    assert result.model_used == "logistic"
     oof_index, oof_probs = _independent_oof(_make_logistic, X_cv, y_cv)
-    assert logistic_ml.brier_score_raw == pytest.approx(float(brier_score_loss(y_cv[oof_index], oof_probs)), abs=1e-9)
-    assert logistic_ml.trained_on_bars == len(X_cv)
+    assert result.brier_score_raw == pytest.approx(float(brier_score_loss(y_cv[oof_index], oof_probs)), abs=1e-9)
+    assert result.trained_on_bars == len(X_cv)
     assert any("Brier check |" in record.message for record in caplog.records)
 
 
@@ -258,10 +257,10 @@ def test_fit_ensemble_still_fits_both_models_when_the_gate_fails(monkeypatch):
     X = df[list(ens.features)].iloc[-5:]
     assert ens.lgbm.predict_proba(X).shape == (5, 2)
     assert ens.logistic.predict_proba(X).shape == (5, 2)
+    monkeypatch.setattr("aer.ml.predictor.blend_gate", lambda *a, **k: BlendGate((0.3, 0.7, 0.2, 0.8, 0.1)))
     result = train_and_predict(df, "TEST")
-    assert result is not None
-    assert result[0].prediction_skipped is True
-    assert result[0].model_used == "none"
+    assert result.prediction_skipped is True
+    assert result.model_used == "none"
 
 
 def test_fold_f1_scores_a_single_class_fold_as_half_not_one():

@@ -257,6 +257,22 @@ def _post_process(state: BriefState) -> dict:
     return {"brief": brief}
 
 
+def _with_llm_context(ml: "MLPrediction", brief: InvestmentBrief) -> "MLPrediction":
+    """Attach the comparison with the LLM call and the backtest to a prediction that has a direction."""
+    if ml.direction is None or ml.prediction_skipped:
+        return ml
+    llm_dir = REC_TO_DIRECTION.get(brief.recommendation)
+    tension = abs(ml.prob_up - 0.5) if brief.recommendation == "HOLD" and ml.prob_up is not None else None
+    return ml.model_copy(
+        update={
+            "agrees_with_llm": (llm_dir == ml.direction) if llm_dir is not None else None,
+            "backtest_signal": brief.backtesting.metadata.get("signal") if brief.backtesting else None,
+            "backtest_sharpe": brief.backtesting.sharpe if brief.backtesting else None,
+            "ml_tension": tension,
+        }
+    )
+
+
 def _run_ml_prediction(state: BriefState) -> dict:
     """Run ML direction classifier after _post_process so brief is fully enriched.
 
@@ -264,16 +280,16 @@ def _run_ml_prediction(state: BriefState) -> dict:
     The timeout bounds how long this node waits, not the training itself: a worker thread that is already
     running is not stopped, keeps running to completion and may still write its model file; its result is
     discarded.
-    Checks the MLPrediction cache before retraining (TTL_ANALYSIS = 43200s).
-    The stored prediction is the member the gate checked (selected_prediction). agrees_with_llm and
-    ml_tension describe that member (direction, prob_up_raw). They are set before the ensemble fields are
-    attached and are not recomputed from the ensemble direction.
+    Checks the MLPrediction cache before retraining (TTL_ANALYSIS = 43200s); an entry from another predictor
+    version is retrained.
+    The stored prediction is the blend's (aer.ml.predictor). agrees_with_llm and ml_tension use its direction
+    and prob_up.
     """
     import concurrent.futures
 
-    from aer.ml.ensemble import compute_ensemble
+    from aer.ml.constants import PREDICTOR_VERSION
     from aer.ml.features import build_feature_matrix
-    from aer.ml.models import selected_prediction, train_and_predict
+    from aer.ml.models import train_and_predict
 
     brief = state.get("brief")
     if brief is None:
@@ -287,42 +303,23 @@ def _run_ml_prediction(state: BriefState) -> dict:
     cached = cache.get(cache_key)
     if cached is not None:
         try:
-            ml = MLPrediction.model_validate(cached)
-            if ml.direction is not None and not ml.prediction_skipped:
-                llm_dir = REC_TO_DIRECTION.get(brief.recommendation)
-                agrees = (llm_dir == ml.direction) if llm_dir is not None else None
-                bs = brief.backtesting.metadata.get("signal") if brief.backtesting else None
-                sharpe = brief.backtesting.sharpe if brief.backtesting else None
-                tension: float | None = (
-                    abs(ml.prob_up_raw - 0.5) if brief.recommendation == "HOLD" and ml.prob_up_raw is not None else None
-                )
-                ml = ml.model_copy(
-                    update={
-                        "agrees_with_llm": agrees,
-                        "backtest_signal": bs,
-                        "backtest_sharpe": sharpe,
-                        "ml_tension": tension,
-                    }
-                )
-            brief.ml_prediction = ml
-            return {"brief": brief}
+            hit = MLPrediction.model_validate(cached)
+            if hit.predictor_version == PREDICTOR_VERSION:
+                brief.ml_prediction = _with_llm_context(hit, brief)
+                return {"brief": brief}
+            logger.info("Cached MLPrediction for %s is from another predictor: retraining", ticker)
         except Exception as e:
             logger.warning("Cached MLPrediction invalid for %s: %s — retraining", ticker, e)
 
     ml: MLPrediction | None = None
-    lgbm_pred: MLPrediction | None = None
-    logistic_pred: MLPrediction | None = None
 
-    def _compute() -> "tuple[MLPrediction, MLPrediction] | None":
+    def _compute() -> "MLPrediction":
         return train_and_predict(build_feature_matrix(ticker), ticker)
 
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     future = executor.submit(_compute)
     try:
-        result = future.result(timeout=ML_NODE_TIMEOUT_SECONDS)
-        if result is not None:
-            lgbm_pred, logistic_pred = result
-            ml = selected_prediction(lgbm_pred, logistic_pred)
+        ml = future.result(timeout=ML_NODE_TIMEOUT_SECONDS)
     except concurrent.futures.TimeoutError:
         logger.warning("ML prediction timeout for %s", ticker)
     except Exception as exc:
@@ -330,38 +327,8 @@ def _run_ml_prediction(state: BriefState) -> dict:
     finally:
         executor.shutdown(wait=False, cancel_futures=True)  # stop waiting; a running worker is not cancelled
 
-    if ml is not None and ml.direction is not None and not ml.prediction_skipped:
-        llm_dir = REC_TO_DIRECTION.get(brief.recommendation)
-        agrees = (llm_dir == ml.direction) if llm_dir is not None else None
-        bs = brief.backtesting.metadata.get("signal") if brief.backtesting else None
-        sharpe = brief.backtesting.sharpe if brief.backtesting else None
-        tension: float | None = (
-            abs(ml.prob_up_raw - 0.5) if brief.recommendation == "HOLD" and ml.prob_up_raw is not None else None
-        )
-        ml = ml.model_copy(
-            update={
-                "agrees_with_llm": agrees,
-                "backtest_signal": bs,
-                "backtest_sharpe": sharpe,
-                "ml_tension": tension,
-            }
-        )
-        # Compute ensemble if both per-model predictions are available
-        if lgbm_pred is not None and logistic_pred is not None:
-            f1_lgbm = lgbm_pred.cv_f1_macro if lgbm_pred.cv_f1_macro is not None else 0.0
-            f1_logistic = logistic_pred.cv_f1_macro if logistic_pred.cv_f1_macro is not None else 0.0
-            ensemble_fields = compute_ensemble(lgbm_pred, logistic_pred, f1_lgbm, f1_logistic)
-            if ensemble_fields:
-                ml = ml.model_copy(update=ensemble_fields)
-            else:
-                logger.warning(
-                    "Ensemble skipped for %s — lgbm_skipped=%s logistic_skipped=%s",
-                    ticker,
-                    lgbm_pred.prediction_skipped,
-                    logistic_pred.prediction_skipped,
-                )
-
     if ml is not None:
+        ml = _with_llm_context(ml, brief)
         try:
             cache.set(cache_key, ml.model_dump(mode="json"))
         except Exception as e:

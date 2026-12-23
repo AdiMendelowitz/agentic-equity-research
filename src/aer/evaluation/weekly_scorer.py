@@ -12,10 +12,13 @@ match the horizon of the LLM thesis, and which side the mismatch favours is not 
 What the stored columns mean:
 - actual_direction is UP when the five-day return on adjusted closes is above zero and DOWN otherwise. There is
   no cost band, so a wrong BUY fixes the outcome as DOWN and a wrong SELL or AVOID fixes it as UP.
-- ml_direction is the direction of the member the gate checked (aer.ml.models.selected_prediction). Rows written
-  before 17 Nov 2026, which include every published aggregate, carry the LightGBM member's direction once the
-  two-model ensemble was added and the selected model's direction before it. The ensemble direction is not stored,
-  and ml_correct scores the stored direction.
+- From predictor blend-v1, ml_direction follows ml_prob_up (the two-model blend) and ml_predictor_version names
+  the predictor. Rows with a NULL version carry one member's direction: before 17 Nov 2026, which includes every
+  published aggregate, the LightGBM member's once the two-model ensemble was added and the selected model's before
+  it, and afterwards the selected member's. ml_correct scores the stored direction.
+- ml_prob_up_raw is one member's raw probability, not the scored number.
+- ml_cv_f1_macro and ml_cv_f1_std are the CV F1 of the member with the higher mean; ml_blend_cv_f1_mean and
+  ml_blend_cv_f1_std are the blend's, which decide the gate.
 - The ML label in aer.ml.features is a return above a 10 basis point cost on unadjusted closes, so ml_correct
   and the training target are not the same quantity.
 - v0.3 experiment results never go into this store.
@@ -103,13 +106,20 @@ def _init_db() -> None:
                 stmt = stmt.strip()
                 if stmt:
                     conn.execute(stmt)
-            if "run_id" not in {r[1] for r in conn.execute("PRAGMA table_info(agent_eval)")}:
-                try:
-                    conn.execute("ALTER TABLE agent_eval ADD COLUMN run_id TEXT")
-                except sqlite3.OperationalError:
-                    # Another process may have added the column first, so re-raise only if it is still missing.
-                    if "run_id" not in {r[1] for r in conn.execute("PRAGMA table_info(agent_eval)")}:
-                        raise
+            for column, kind in (
+                ("run_id", "TEXT"),
+                ("ml_prob_up", "REAL"),
+                ("ml_predictor_version", "TEXT"),
+                ("ml_blend_cv_f1_mean", "REAL"),
+                ("ml_blend_cv_f1_std", "REAL"),
+            ):
+                if column not in {r[1] for r in conn.execute("PRAGMA table_info(agent_eval)")}:
+                    try:
+                        conn.execute(f"ALTER TABLE agent_eval ADD COLUMN {column} {kind}")
+                    except sqlite3.OperationalError:
+                        # Another process may have added the column first, so re-raise only if it is still missing.
+                        if column not in {r[1] for r in conn.execute("PRAGMA table_info(agent_eval)")}:
+                            raise
             conn.execute(EVAL_UNIQUE_INDEX)
             conn.commit()
         finally:
@@ -162,8 +172,9 @@ def record_brief_generated(brief: InvestmentBrief, quality_metrics: dict) -> Non
                     ml_model_used, ml_prediction_skipped,
                     backtest_signal, backtest_sharpe,
                     vix_regime, structural_quality, resolution_date,
-                    resolution_status, resolution_attempts, created_at, updated_at, run_id
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    resolution_status, resolution_attempts, created_at, updated_at, run_id,
+                    ml_prob_up, ml_predictor_version, ml_blend_cv_f1_mean, ml_blend_cv_f1_std
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(ticker, brief_date) DO NOTHING
                 """,
                 (
@@ -187,6 +198,10 @@ def record_brief_generated(brief: InvestmentBrief, quality_metrics: dict) -> Non
                     now,
                     now,
                     _RUN_ID,
+                    ml.prob_up if ml else None,
+                    ml.predictor_version if ml else None,
+                    ml.blend_cv_f1_mean if ml else None,
+                    ml.blend_cv_f1_std if ml else None,
                 ),
             )
             conn.commit()

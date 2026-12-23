@@ -33,7 +33,7 @@
 
 **Task.** Does the five-day forward return beat a 10 basis point round-trip cost, per ticker and day? Every feature is computed from bars up to its own row.
 
-**Models.** LightGBM and logistic regression on 37 features, Platt-calibrated out of fold, combined by an F1-weighted vote, behind a gate that abstains when cross-validation is weak. The [model card](docs/cards/model-card.md) states the configuration that actually ran.
+**Models.** LightGBM and logistic regression on 37 features, Platt-calibrated out of fold, combined by an F1-weighted vote, behind a gate that abstains when cross-validation is weak. The blend's probability is the scored number, and the direction follows it at 0.5. The [model card](docs/cards/model-card.md) states the configuration that actually ran.
 
 **Validation.** Purged folds of 55 bars, a 10-bar purge gap and a 15% holdout no fit sees, drawn here by the code's own splitter.
 
@@ -44,7 +44,7 @@
 
 **Leakage, tested.** Future-bar mutation, label alignment, purge-gap geometry and holdout isolation each have a test, and three leakage defects in releases up to v0.1.2 were fixed in v0.1.3.
 
-Open these first: [the purged splitter](src/aer/ml/models.py#L223)&emsp;[the future-bar leakage test](tests/ml/test_leakage.py#L72)&emsp;[the evaluation scorer](src/aer/evaluation/scoring.py#L280)
+Open these first: [the purged splitter](src/aer/ml/models.py#L228)&emsp;[the future-bar leakage test](tests/ml/test_leakage.py#L72)&emsp;[the evaluation scorer](src/aer/evaluation/scoring.py#L280)
 
 ## <img src="docs/img/icons/results.svg" width="26" height="26" alt=""> Results at a glance
 
@@ -117,7 +117,8 @@ Brief: SYN4
   RSI: 33.56
   SMA50: 101.42
   Recent trend: FALLING
-  ML gate: predicted, calibrated probability of an up move 0.69
+  ML gate: abstained, cross-validation score below the gate threshold
+  Cross-validated macro F1 (blend gate): 0.50
 
 Brief: SYN5
   Sessions: 700
@@ -126,9 +127,9 @@ Brief: SYN5
   SMA50: 88.66
   Recent trend: FALLING
   ML gate: abstained, cross-validation score below the gate threshold
-  Cross-validated macro F1: 0.50
+  Cross-validated macro F1 (blend gate): 0.51
 
-Tickers: 5, predicted: 1, elapsed seconds: 13.5
+Tickers: 5, predicted: 0, elapsed seconds: 5.5
 ```
 
 </details>

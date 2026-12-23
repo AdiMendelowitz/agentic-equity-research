@@ -544,6 +544,35 @@ def _rows(tmp_path, columns: str = "brief_date, resolution_date, resolution_stat
         conn.close()
 
 
+def test_old_schema_gains_the_contract_columns_once(tmp_path, monkeypatch):
+    from aer.evaluation.eval_models import EVAL_SCHEMA
+    from aer.models import InvestmentBrief, MLPrediction
+
+    ws = _scorer(tmp_path, monkeypatch)
+    conn = sqlite3.connect(str(tmp_path / "eval.db"))
+    conn.executescript(EVAL_SCHEMA)
+    assert "ml_prob_up" not in {r[1] for r in conn.execute("PRAGMA table_info(agent_eval)")}
+    conn.close()
+    ml = MLPrediction(
+        ticker="AAPL",
+        direction="UP",
+        prob_up=0.59,
+        prob_up_raw=0.42,
+        predictor_version="blend-v1",
+        cv_f1_macro=0.55,
+        cv_f1_std=0.01,
+        blend_cv_f1_mean=0.6,
+        blend_cv_f1_std=0.02,
+    )
+    brief = InvestmentBrief(ticker="AAPL", company_name="AAPL", recommendation="BUY", conviction=0.6, ml_prediction=ml)
+    ws.record_brief_generated(brief, {})
+    ws._init_db()
+    columns = "ml_direction, ml_prob_up, ml_prob_up_raw, ml_predictor_version"
+    assert _rows(tmp_path, columns) == [("UP", 0.59, 0.42, "blend-v1")]
+    columns = "ml_cv_f1_macro, ml_cv_f1_std, ml_blend_cv_f1_mean, ml_blend_cv_f1_std"
+    assert _rows(tmp_path, columns) == [(0.55, 0.01, 0.6, 0.02)]
+
+
 def _fake_download(closes: dict[str, float]):
     """A yf.download stand-in that returns the bars of `closes` from start (inclusive) to end (exclusive)."""
     import pandas as pd

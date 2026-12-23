@@ -162,6 +162,15 @@ By conviction bin, the 0.6 bin scored 119 of 261 (0.456), the 0.7 bin 174 of 316
 
 </details>
 
+## Two targets
+
+The ML layer is trained on one definition of "up" and recorded calls are scored on another.
+
+| Name | Definition |
+| --- | --- |
+| `ml_up5_net10bp_unadjusted` | Return over 5 sessions above 10 basis points, on split-adjusted, dividend-unadjusted closes, with no label when a split falls inside the window |
+| `call_up5_gt0_adjusted_shift1` | Return over 5 sessions above zero, on adjusted closes, in a window that starts one session after the ML label's: from the close of the brief day to the close five sessions later |
+
 ## Limits
 
 - Open defects found by outside review are tracked as public issues labelled known-limitation, with an overview in [issue 26](https://github.com/AdiMendelowitz/agentic-equity-research/issues/26).
@@ -177,7 +186,7 @@ By conviction bin, the 0.6 bin scored 119 of 261 (0.456), the 0.7 bin 174 of 316
 - The agents emit analysis and a confidence, not a directional call. Each per-agent opinion row therefore stores the synthesis recommendation, so a per-agent hit rate from those rows measures the synthesis and not the agent.
 - The specification's own wording, that it was fixed before the run, claims more than this repository can show; the item above states what can be checked. Its lower bounds at the non-zero signals are individual one-sided bounds, not adjusted, beside Holm-adjusted p-values.
 - Recorded calls are scored by direction at zero on adjusted closes, while the ML label is a five-day return above a 10 basis point cost on split-adjusted, dividend-unadjusted closes, so the recorded ML accuracy and the training target are not the same quantity. The windows also differ by one session: the model's target runs from the close of the day before the brief to the close four sessions later, while the recorded outcome runs from the close of the brief day to the close five sessions later.
-- The gate applies its cross-validation criteria to the better single model, and since 17 November 2026 the brief carries that model's prediction, with the two-model ensemble probability beside it. The 139 published ML predictions (120 resolved) were recorded under earlier rules, which kept the LightGBM member's direction once the two-model ensemble was added and the selected model's direction before it. The holdout Brier comparison is logged as a diagnostic and gates nothing.
+- Since version 0.4.6 the gate applies its cross-validation criteria to the blend and the brief carries the blend's probability and direction. From 17 November 2026 until then the gate applied them to the better single model and the brief carried that model's prediction, with the two-model ensemble probability beside it. The store keeps the blend gate's mean and standard deviation in `ml_blend_cv_f1_mean` and `ml_blend_cv_f1_std`, while `ml_cv_f1_macro` and `ml_cv_f1_std` remain those of the member with the higher mean F1. The 139 published ML predictions (120 resolved) were recorded under earlier rules, which kept the LightGBM member's direction once the two-model ensemble was added and the selected model's direction before it. The holdout Brier comparison is logged as a diagnostic and gates nothing.
 - The report page is deployed by its own workflow after the report tests and the redaction scan; it does not wait for the main CI run.
 - Briefs are scored against a five-day move, while the underlying thesis spans weeks to months.
 - The published aggregates were not re-scored with the HOLD rule, which was defined after they were seen.

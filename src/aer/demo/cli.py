@@ -34,13 +34,13 @@ def render_brief(values: dict[str, object]) -> str:
         f"  Recent trend: {values['trend']}",
     ]
     if values["gate"] == "predicted":
-        lines.append(f"  ML gate: predicted, calibrated probability of an up move {_fmt(values['probability'])}")
+        lines.append(f"  ML gate: predicted, probability of an up move (blend) {_fmt(values['probability'])}")
     else:
         lines.append(f"  ML gate: abstained, {values['reason']}")
         if values.get("rows") is not None:
             lines.append(f"  Rows available: {_fmt(values['rows'])}, required: {_fmt(values['min_rows'])}")
         if values.get("cv_f1") is not None:
-            lines.append(f"  Cross-validated macro F1: {_fmt(values['cv_f1'])}")
+            lines.append(f"  Cross-validated macro F1 (blend gate): {_fmt(values['cv_f1'])}")
     return "\n".join(lines)
 
 
@@ -63,21 +63,15 @@ def _gate_values(series: SyntheticSeries, model_dir: Path) -> dict[str, object]:
         return _abstained(f"exception {type(exc).__name__}")
     finally:
         ml_constants.MODEL_DIR, ml_models.MODEL_DIR = saved
-    if result is None:
-        return _abstained("no result from the gate")
-    prediction = result[0]
-    if not prediction.prediction_skipped:
-        probability = prediction.calibrated_prob_up
-        if probability is None:
-            probability = prediction.prob_up_raw
-        return {"gate": "predicted", "probability": probability}
-    rows = prediction.trained_on_bars
+    if not result.prediction_skipped:
+        return {"gate": "predicted", "probability": result.prob_up}
+    rows = result.trained_on_bars
     if rows is not None and rows < ml_constants.MIN_TRAINING_BARS:
         out = _abstained("too few labelled rows for cross-validation")
         out.update(rows=rows, min_rows=ml_constants.MIN_TRAINING_BARS)
         return out
     out = _abstained("cross-validation score below the gate threshold")
-    out["cv_f1"] = prediction.cv_f1_macro
+    out["cv_f1"] = result.blend_cv_f1_mean
     return out
 
 

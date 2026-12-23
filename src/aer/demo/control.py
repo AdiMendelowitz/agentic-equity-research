@@ -113,24 +113,17 @@ class _GateOutcome:
     family: str
 
 
-def _gate(in_sample: pd.DataFrame, model_dir: Path) -> _GateOutcome:
-    original = ml_models.MODEL_DIR
-    ml_models.MODEL_DIR = model_dir
-    try:
-        result = ml_models.train_and_predict(in_sample, _TICKER)
-    finally:
-        ml_models.MODEL_DIR = original
-    if result is None:
-        return _GateOutcome(False, "none_returned", None, None, "logistic")
-    lgbm_ml, logistic_ml = result
-    if lgbm_ml.prediction_skipped:
-        mean, std = lgbm_ml.cv_f1_macro, lgbm_ml.cv_f1_std
+def _gate(in_sample: pd.DataFrame) -> _GateOutcome:
+    """The member gate (FittedEnsemble.gate_passed), which this control's published figures describe."""
+    fitted = ml_models.fit_ensemble(in_sample)
+    if fitted is None:
+        return _GateOutcome(False, _skip_reason(None, None), None, None, "logistic")
+    lightgbm = fitted.model_used == "lightgbm"
+    mean = fitted.cv_f1_lgbm if lightgbm else fitted.cv_f1_logistic
+    std = fitted.cv_f1_std_lgbm if lightgbm else fitted.cv_f1_std_logistic
+    if not fitted.gate_passed:
         return _GateOutcome(False, _skip_reason(mean, std), mean, std, "logistic")
-    lgbm_f1 = lgbm_ml.cv_f1_macro if lgbm_ml.cv_f1_macro is not None else 0.0
-    logistic_f1 = logistic_ml.cv_f1_macro if logistic_ml.cv_f1_macro is not None else 0.0
-    winner = lgbm_ml if lgbm_f1 > logistic_f1 else logistic_ml
-    family = "lightgbm" if lgbm_f1 > logistic_f1 else "logistic"
-    return _GateOutcome(True, "predicted", winner.cv_f1_macro, winner.cv_f1_std, family)
+    return _GateOutcome(True, "predicted", mean, std, fitted.model_used)
 
 
 def _model_balanced_accuracy(in_sample: pd.DataFrame, out_sample: pd.DataFrame, family: str) -> float | None:
@@ -151,7 +144,7 @@ def run_cell(signal: float, seed: int, model_dir: Path) -> ControlCell:
     series = synthetic_series(_TICKER, N_SESSIONS, seed, signal, constant_sigma=CONTROL_SIGMA)
     matrix = build_feature_matrix(_TICKER, prices=series.prices)
     in_sample, out_sample = _split(matrix)
-    gate = _gate(in_sample, model_dir)
+    gate = _gate(in_sample)  # model_dir is unused: this gate writes no file
     base_rate = float(out_sample["label"].mean()) if len(out_sample) else 0.5
     model_ba = _model_balanced_accuracy(in_sample, out_sample, gate.family) if len(out_sample) else None
     return ControlCell(

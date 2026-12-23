@@ -351,114 +351,54 @@ def _make_ml_state(ticker: str = "AAPL", recommendation: str = "BUY") -> dict:
     }
 
 
-class TestRunMLPredictionEnsemble:
-    """Tests that _run_ml_prediction calls compute_ensemble and stores ensemble fields."""
+class TestRunMLPredictionContract:
+    """_run_ml_prediction stores the one prediction train_and_predict returns, compared with the LLM call."""
 
-    def _lgbm_pred(self) -> MLPrediction:
+    def _pred(self) -> MLPrediction:
         return MLPrediction(
             ticker="AAPL",
             direction="UP",
-            prob_up_raw=0.65,
+            prob_up=0.59,
+            prob_up_raw=0.42,
             calibrated_prob_up=0.63,
             cv_f1_macro=0.58,
-            model_used="lightgbm",
-            trained_on_bars=400,
-        )
-
-    def _logistic_pred(self) -> MLPrediction:
-        return MLPrediction(
-            ticker="AAPL",
-            direction="UP",
-            prob_up_raw=0.55,
-            cv_f1_macro=0.54,
             model_used="logistic",
             trained_on_bars=400,
+            predictor_version="blend-v1",
         )
 
-    def _skipped_pred(self) -> MLPrediction:
-        return MLPrediction(
-            ticker="AAPL",
-            prediction_skipped=True,
-            model_used="lightgbm",
-            trained_on_bars=0,
-        )
-
-    def test_run_ml_prediction_ensemble_fields(self, tmp_path) -> None:
-        """Valid (lgbm_pred, logistic_pred) tuple → ensemble_prob_up and ensemble_direction populated."""
+    def _run(self, tmp_path, prediction, recommendation: str = "BUY"):
         from aer.data.cache import Cache
         from aer.graph import _run_ml_prediction
 
-        lgbm_pred = self._lgbm_pred()
-        logistic_pred = self._logistic_pred()
         state = _make_ml_state()
-
+        state["brief"].recommendation = recommendation
         cache = Cache(db_path=str(tmp_path / "ml_test.db"))
-
-        with patch("aer.ml.models.train_and_predict", return_value=(lgbm_pred, logistic_pred)):
+        with patch("aer.ml.models.train_and_predict", return_value=prediction):
             with patch("aer.ml.features.build_feature_matrix", return_value=MagicMock()):
                 with patch("aer.graph.agent_cache", return_value=cache):
-                    result = _run_ml_prediction(state)
+                    return _run_ml_prediction(state)["brief"].ml_prediction
 
-        ml = result["brief"].ml_prediction
-        assert ml is not None, "ml_prediction must not be None"
-        # weights 0.58 and 0.54 give 0.58 / 1.12 on the calibrated LightGBM probability 0.63, the rest on 0.55
-        expected = (0.58 / 1.12) * 0.63 + (0.54 / 1.12) * 0.55
-        assert ml.ensemble_prob_up == pytest.approx(expected, abs=1e-6)
-        assert ml.ensemble_direction == "UP"
-        assert ml.agrees_with_llm is True
-        assert ml.model_used == "lightgbm"
-
-    def test_run_ml_prediction_stores_the_member_the_gate_validated(self, tmp_path) -> None:
-        """When logistic regression has the higher CV F1, the brief carries its prediction, not LightGBM's."""
-        from aer.data.cache import Cache
-        from aer.graph import _run_ml_prediction
-
-        lgbm_pred = self._lgbm_pred().model_copy(update={"cv_f1_macro": 0.52})
-        logistic_pred = self._logistic_pred().model_copy(update={"direction": "DOWN", "prob_up_raw": 0.42})
-        state = _make_ml_state()
-        cache = Cache(db_path=str(tmp_path / "ml_selected.db"))
-
-        with patch("aer.ml.models.train_and_predict", return_value=(lgbm_pred, logistic_pred)):
-            with patch("aer.ml.features.build_feature_matrix", return_value=MagicMock()):
-                with patch("aer.graph.agent_cache", return_value=cache):
-                    result = _run_ml_prediction(state)
-
-        ml = result["brief"].ml_prediction
-        assert ml is not None
-        assert ml.model_used == "logistic"
-        assert ml.direction == "DOWN"
+    def test_run_ml_prediction_agreement_follows_the_blend(self, tmp_path) -> None:
+        """The blend says UP while the member's raw probability is below 0.5."""
+        ml = self._run(tmp_path, self._pred())
+        assert ml.direction == "UP"
+        assert ml.prob_up == pytest.approx(0.59)
         assert ml.prob_up_raw == pytest.approx(0.42)
+        assert ml.agrees_with_llm is True
 
-    def test_run_ml_prediction_skipped_returns_no_ensemble(self, tmp_path) -> None:
-        """Both skipped → ensemble_prob_up stays None (compute_ensemble returns {})."""
-        from aer.data.cache import Cache
-        from aer.graph import _run_ml_prediction
+    def test_run_ml_prediction_tension_uses_prob_up(self, tmp_path) -> None:
+        ml = self._run(tmp_path, self._pred(), recommendation="HOLD")
+        assert ml.agrees_with_llm is None
+        assert ml.ml_tension == pytest.approx(0.09)
 
-        skipped = self._skipped_pred()
-        state = _make_ml_state()
-        cache = Cache(db_path=str(tmp_path / "ml_test.db"))
-
-        with patch("aer.ml.models.train_and_predict", return_value=(skipped, skipped)):
-            with patch("aer.ml.features.build_feature_matrix", return_value=MagicMock()):
-                with patch("aer.graph.agent_cache", return_value=cache):
-                    result = _run_ml_prediction(state)
-
-        ml = result["brief"].ml_prediction
+    def test_run_ml_prediction_skipped_is_kept(self, tmp_path) -> None:
+        skipped = MLPrediction(ticker="AAPL", prediction_skipped=True, model_used="none", predictor_version="blend-v1")
+        ml = self._run(tmp_path, skipped)
         assert ml is not None, "the skipped prediction is kept on the brief"
         assert ml.prediction_skipped is True
-        assert ml.ensemble_prob_up is None, "skipped predictions must not produce ensemble_prob_up"
+        assert ml.prob_up is None and ml.agrees_with_llm is None
 
     def test_run_ml_prediction_none_result_no_crash(self, tmp_path) -> None:
         """train_and_predict returns None → brief.ml_prediction is None, no exception."""
-        from aer.data.cache import Cache
-        from aer.graph import _run_ml_prediction
-
-        state = _make_ml_state()
-        cache = Cache(db_path=str(tmp_path / "ml_test.db"))
-
-        with patch("aer.ml.models.train_and_predict", return_value=None):
-            with patch("aer.ml.features.build_feature_matrix", return_value=MagicMock()):
-                with patch("aer.graph.agent_cache", return_value=cache):
-                    result = _run_ml_prediction(state)
-
-        assert result["brief"].ml_prediction is None, "ml_prediction must be None when train_and_predict returns None"
+        assert self._run(tmp_path, None) is None, "ml_prediction must be None when train_and_predict returns None"

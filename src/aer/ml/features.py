@@ -23,12 +23,36 @@ from aer.data.prices import get_price_history_raw
 from aer.ml.constants import (
     FEATURE_COLS,
     MIN_TRAINING_BARS,
-    PREDICTION_HORIZON_DAYS,
-    ROUND_TRIP_COST_BPS,
 )
+from aer.ml.targets import ML_LABEL
 from aer.utils.trading_calendar import add_trading_days
 
 logger = logging.getLogger(__name__)
+
+
+def label_series(df: pd.DataFrame) -> pd.Series:
+    """ML_LABEL per bar. A bar with no close at the horizon, or a split inside the window, has no label.
+
+    This is not src/aer/data/opinions.py's forward_return_5d, an uncosted continuous total return on the
+    dividend-adjusted path. Same nominal horizon, two definitions, both intentional; do not reconcile them.
+    """
+    # Guard: bars where a stock split falls within [t+1, t+horizon] get NaN label
+    splits_arr = df.get("Stock Splits", pd.Series(0.0, index=df.index)).to_numpy()
+    close_arr = df["Close"].values
+    dates = df.index.tolist()
+    date_to_idx = {d.date(): i for i, d in enumerate(dates)}
+
+    labels: dict[Any, float] = {}
+    threshold = ML_LABEL.threshold_bps / 10_000
+    for i, dt in enumerate(dates):
+        j = date_to_idx.get(add_trading_days(dt.date(), ML_LABEL.horizon_sessions))
+        if j is None:
+            continue
+        # Skip bars with any split between i (exclusive) and j (inclusive)
+        if splits_arr[i + 1 : j + 1].sum() > 0:
+            continue
+        labels[dt] = float(int(close_arr[j] / close_arr[i] - 1 > threshold))
+    return pd.Series(labels, index=list(labels), dtype=float)
 
 
 def build_feature_matrix(ticker: str, period: str = "3y", prices: pd.DataFrame | None = None) -> pd.DataFrame:
@@ -98,27 +122,7 @@ def build_feature_matrix(ticker: str, period: str = "3y", prices: pd.DataFrame |
     # at ROUND_TRIP_COST_BPS, on the dividend-UNADJUSTED path, with an explicit split guard. There:
     # an uncosted continuous total return on the dividend-ADJUSTED path. Same nominal
     # horizon, two definitions, both intentional; do not reconcile one into the other.
-    # Guard: bars where a stock split falls within [t+1, t+PREDICTION_HORIZON_DAYS] get NaN label
-    splits_col = df.get("Stock Splits", pd.Series(0.0, index=df.index))
-    splits_arr = splits_col.values
-    close_arr = df["Close"].values
-    dates = df.index.tolist()
-    date_to_idx = {d.date(): i for i, d in enumerate(dates)}
-
-    labels: dict[Any, float] = {}
-    threshold = ROUND_TRIP_COST_BPS / 10_000
-    for i, dt in enumerate(dates):
-        target_date = add_trading_days(dt.date(), PREDICTION_HORIZON_DAYS)
-        j = date_to_idx.get(target_date)
-        if j is None:
-            continue
-        # Skip bars with any split between i (exclusive) and j (inclusive)
-        if splits_arr[i + 1 : j + 1].sum() > 0:
-            continue
-        fwd_return = close_arr[j] / close_arr[i] - 1
-        labels[dt] = float(int(fwd_return > threshold))
-
-    df["label"] = pd.Series(labels)
+    df["label"] = label_series(df)
 
     # Retain only feature columns + label; drop rows where ANY feature is NaN
     result = df[available_features + ["label"]].dropna(subset=available_features)
