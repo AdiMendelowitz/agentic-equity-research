@@ -10,6 +10,8 @@
 > [!CAUTION]
 > A research demonstration, not investment advice and not a trading system. By default it runs offline on synthetic data and makes no model call.
 
+The evaluation harness detects a signal planted in synthetic prices, yet on the synthetic bench the ML blend scored worse than a past-only up-rate, and recorded calls did not beat a rule that always says down: right on 314 of 629 against 350 of 629.
+
 ## <img src="docs/img/icons/answer.svg" width="26" height="26" alt=""> The answer in one picture
 
 <p><picture>
@@ -25,7 +27,7 @@
 | Do recorded calls beat simple rules? | Development sample, 629 resolved calls | No. Right on 314 of 629, always down on 350 |
 | Does that hold out of sample? | One exploratory block, 196 rows | No. Right on 101 of 196, always down on 118 |
 | Does the ML gate add value? | 18 out-of-sample rows | Not shown. Its Brier skill is negative |
-| Do five agents beat one model? | Nothing yet | Not tested. Roadmap item 5 |
+| Do five agents beat one model? | Nothing yet | Not tested. Roadmap item 4 |
 
 </details>
 
@@ -33,7 +35,7 @@
 
 **Task.** Does the five-day forward return beat a 10 basis point round-trip cost, per ticker and day? Every feature is computed from bars up to its own row.
 
-**Models.** LightGBM and logistic regression on 37 features, Platt-calibrated out of fold, combined by an F1-weighted vote, behind a gate that abstains when cross-validation is weak. The blend's probability is the scored number, and the direction follows it at 0.5. The [model card](docs/cards/model-card.md) states the configuration that actually ran.
+**Models.** LightGBM, Platt-calibrated out of fold, and an uncalibrated logistic regression on 37 features, combined by an F1-weighted vote, behind a gate that abstains when cross-validation is weak. The model runs after the agents and synthesis as an abstaining second opinion: the gate decides only whether the ML prediction is shown, and no agent or synthesis step reads it. The blend's probability is the scored number, and the direction follows it at 0.5. The [model card](docs/cards/model-card.md) states the configuration that actually ran.
 
 **Validation.** Purged folds of 55 bars, a 10-bar purge gap and a 15% holdout no fit sees, drawn here by the code's own splitter.
 
@@ -45,6 +47,8 @@
 **Leakage, tested.** Future-bar mutation, label alignment, purge-gap geometry and holdout isolation each have a test, and three leakage defects in releases up to v0.1.2 were fixed in v0.1.3.
 
 Open these first: [the purged splitter](src/aer/ml/models.py#L228)&emsp;[the future-bar leakage test](tests/ml/test_leakage.py#L72)&emsp;[the evaluation scorer](src/aer/evaluation/scoring.py#L280)
+
+**Bench.** On synthetic panels with a known signal, the bench, fixed and hashed before any of its results existed, tested six questions about the ML. Of the six pre-registered comparisons, 5 significantly favoured the method the question asks about after a Holm adjustment, 1 significantly favoured its comparator, 0 showed no effect of interest and 0 were inconclusive. The [evaluation page](docs/evaluation.md) gives each one. The comparator that won is the past-only up-rate: with a signal planted in every ticker, the blend refitted on every labelled row had a log loss 0.0330 nats higher than that rate's, and the released blend, which holds out its last 15% of rows, did worse still (P1). All five favourable results compare versions of the ML with each other. In every signal cell the momentum rule and pooled calibrated LightGBM had a lower median log loss than the up-rate, and the blend and per-ticker LightGBM a higher one. The conformal gate's result carries a flag, because the two gates' answer rates were not matched.
 
 ## <img src="docs/img/icons/results.svg" width="26" height="26" alt=""> Results at a glance
 
@@ -138,20 +142,20 @@ Tickers: 5, predicted: 0, elapsed seconds: 5.5
 
 ## <img src="docs/img/icons/found.svg" width="26" height="26" alt=""> What the evaluation found
 
-The recorded calls show no measurable edge over simple rules, in the development sample or in the one out-of-sample block. The contract, its timeline, the digest to verify and the 17 November 2026 correction are on the [evaluation page](docs/evaluation.md#what-the-evaluation-found).
+The recorded calls show no measurable edge over simple rules, in the development sample or in the one out-of-sample block. The contract fixes what each number means: its [inputs and their hashes](docs/prereg/eval-contract-v1.md#1-what-the-hash-binds), its [inference rules](docs/prereg/eval-contract-v1.md#2-inference-machinery-row-5) and its [rows](docs/prereg/eval-contract-v1.md#3-rows). The contract, its timeline, the digest to verify and the 17 November 2026 correction are on the [evaluation page](docs/evaluation.md#what-the-evaluation-found).
 
 ## <img src="docs/img/icons/how.svg" width="26" height="26" alt=""> How it works
 
 ```mermaid
 flowchart LR
     accTitle: Pipeline from request to stored brief
-    accDescr: A ticker and date go through deterministic indicators, five agents, synthesis and post-processing to the ML gate, which either gives a calibrated prediction or abstains, and the brief is stored.
+    accDescr: A ticker and date go through deterministic indicators, five agents, synthesis and post-processing to the ML second opinion, whose gate either adds a blend prediction or abstains, and the brief is stored.
     request([Ticker and date]) --> ind[Deterministic indicators]
     ind --> agents[Five agents]
     agents --> synth[Synthesis]
     synth --> post[Post-processing]
     post --> gate{ML gate}
-    gate --> calib[Calibrated prediction]
+    gate --> calib[Blend prediction]
     gate --> abstain[Abstain]
     calib --> brief([Stored brief])
     abstain --> brief
@@ -170,7 +174,7 @@ flowchart LR
 
 - Deterministic indicators run before any model call, in `src/aer/indicators/`.
 - Five LangGraph agents and one synthesis node run in `src/aer/graph.py`.
-- The ML gate abstains when cross-validation is weak, so a model with no skill issues no call.
+- The ML model is an abstaining second opinion that runs after synthesis: its gate abstains when cross-validation is weak, so most models with no skill issue no call (42 of 46 seeds in the no-signal control), and no LLM step reads its output.
 
 The full pipeline, the routing cascade and the release path are on the [architecture page](docs/architecture.md).
 
@@ -205,14 +209,18 @@ Every known limit is on the [evaluation page](docs/evaluation.md#limits).
 
 <details><summary><strong>Roadmap</strong></summary>
 
-The next release is about the ML, in this order:
+Release 0.4.6 made the brief's direction and the probability beside it come from one model, and reloading the saved artefact reproduces both.
 
-1. **One prediction, end to end.** The brief's direction and the probability beside it come from the same model, and reloading the saved artefact reproduces both.
-2. **Ablations and baselines on one cohort.** Past-only prevalence, a momentum rule, logistic regression, LightGBM and both blends, with feature families added and removed one at a time, reported as paired differences by date block.
-3. **Calibration that is measured.** Raw against calibrated for each member and the blend, with Brier score, log loss and reliability diagrams with bin counts.
-4. **A conformal gate.** Adaptive conformal abstention tested against the current gate, random abstention and a probability-margin rule at the same answer rate, with risk and coverage curves.
-5. **One agent against five.** The single well-prompted model, repeated single-agent sampling and the five-agent graph under a matched token budget, with cost and latency beside accuracy.
-6. **LLM look-ahead, measured prospectively.** Pinned model snapshots, a model id and prompt hash per call, and masked against unmasked inputs on the same cases.
+Release 0.4.7 ran a synthetic ML bench, fixed and hashed before any of its results existed ([design](docs/bench/design-v1.md), [results](docs/evaluation.md#synthetic-ml-bench)):
+
+1. **Ablations and baselines on one cohort.** Past-only prevalence, a momentum rule, logistic regression, LightGBM and both blends, with feature families removed one at a time, reported as paired differences over synthetic universes.
+2. **Calibration that is measured.** Raw against calibrated for each member and the blend, with Brier score, log loss and reliability diagrams with bin counts.
+3. **A conformal gate.** Adaptive conformal abstention tested against the current gate, random abstention and a probability-margin rule at a target answer rate set from the current gate (the realised rates were not matched), with risk and coverage curves.
+
+Next:
+
+4. **One agent against five, release 0.5.0.** The single well-prompted model, repeated single-agent sampling and the five-agent graph under a matched token budget, with cost and latency beside accuracy. It needs live model runs, so its design and token budget are approved separately before anything runs.
+5. **LLM look-ahead, measured prospectively.** Pinned model snapshots, a model id and prompt hash per call, and masked against unmasked inputs on the same cases.
 
 </details>
 

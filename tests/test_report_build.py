@@ -1030,3 +1030,14 @@ def test_the_data_card_lists_the_literals_and_the_universe_rule() -> None:
     ) in DATA_CARD_TEXT
     assert "row unit and window not recorded in the public tree" in DATA_CARD_TEXT
     assert "209 ticker-days" in DATA_CARD_TEXT
+
+
+def test_traceability_table_lists_every_light_figure_with_its_data_files(site: Path) -> None:
+    text = (site / "index.html").read_text(encoding="utf-8")
+    table = text.split('<section id="traceability">', 1)[1].split("</section>", 1)[0]
+    rows = build_report.svg_rows()
+    assert rows and table.count("<tr><td>") == len(rows)
+    for row in rows:
+        assert f"<code>{Path(row['figure']).name}</code>" in table
+        for data in row["data_files"]:
+            assert f"<code>{data}</code>" in table, (row["figure"], data)

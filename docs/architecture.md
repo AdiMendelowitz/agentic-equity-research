@@ -7,7 +7,7 @@ This page holds the reference detail behind the README: the full pipeline, the m
 ```mermaid
 flowchart TD
     accTitle: Full pipeline
-    accDescr: A ticker and date pass through deterministic indicators, five parallel agents, synthesis and post-processing to a cross-validation gate that yields either an ensemble prediction or an abstention, and the brief is stored; model calls go through cost-ordered routing to a usage ledger.
+    accDescr: A ticker and date pass through deterministic indicators, five parallel agents, synthesis and post-processing to the ML second opinion, whose cross-validation gate yields either an ensemble prediction or an abstention, and the brief is stored, so the ML step feeds no agent or synthesis call; model calls go through cost-ordered routing to a usage ledger.
     request([Ticker and date requested]) --> ind[Deterministic indicators]
     ind --> agents
     subgraph agents [Five agents in parallel]
@@ -43,7 +43,7 @@ flowchart TD
     class routing paid
 ```
 
-Cyan boxes are deterministic code, violet the agents, pink the synthesis model call, emerald the ML gate, ruby an abstention and amber the routing layer, drawn as a predefined process and expanded below.
+Cyan boxes are deterministic code, violet the agents, pink the synthesis model call, emerald the ML second opinion and its gate, which runs after synthesis and feeds no model call, ruby an abstention and amber the routing layer, drawn as a predefined process and expanded below.
 
 - **Multi-agent pipeline.** Five agents and one synthesis node built with LangGraph, in `src/aer/graph.py` and `src/aer/agents/`.
 - **Python-first signals.** Thresholds and classifications run as deterministic code before any model call, in `src/aer/indicators/` and `src/aer/utils/python_replacements.py`.

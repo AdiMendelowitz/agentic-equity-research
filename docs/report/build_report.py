@@ -971,6 +971,24 @@ def _figure_block(row: dict[str, Any]) -> str:
     )
 
 
+def traceability_section() -> str:
+    """docs/report/traceability.json as a table: each light figure, the data files it reads, its producer and test."""
+    rows = "".join(
+        f"<tr><td><code>{html.escape(Path(r['figure']).name)}</code></td>"
+        f"<td>{'<br>'.join(f'<code>{html.escape(str(d))}</code>' for d in r['data_files'])}</td>"
+        f"<td><code>{html.escape(r['producing_function'])}</code></td>"
+        f"<td><code>{html.escape(r['pinning_test'])}</code></td></tr>"
+        for r in svg_rows()
+    )
+    return (
+        '<section id="traceability"><h2>Where each figure comes from</h2>'
+        "<p>From <code>docs/report/traceability.json</code>. Each dark figure has the same sources as its light one.</p>"
+        "<table><caption>Figure, data files, producing function and pinning test</caption><thead><tr>"
+        '<th scope="col">Figure</th><th scope="col">Data files</th><th scope="col">Producer</th>'
+        f'<th scope="col">Pinning test</th></tr></thead><tbody>{rows}</tbody></table></section>'
+    )
+
+
 def _recorded_calls() -> tuple[int, int, Interval]:
     b, bc, s, sc = _tally(read_csv("eval_recommendation.csv"))
     return b + s, bc + sc, wilson_interval(bc + sc, b + s)
@@ -1311,7 +1329,8 @@ def render() -> str:
         "dimension; the synthetic control is also shown per seed. "
         "No figure here is a trading result.</p>"
         f"{evaluation_section()}{lifecycle_section()}{cohort_section()}{baselines_section()}{detection_section(summaries)}{control_v3_section()}"
-        f"{exploratory_section()}{seeds_section(summaries)}{figures_section()}{limits_section()}</main>"
+        f"{exploratory_section()}{seeds_section(summaries)}{figures_section()}{traceability_section()}"
+        f"{limits_section()}</main>"
         f"{footer()}"
         "</body></html>\n"
     )

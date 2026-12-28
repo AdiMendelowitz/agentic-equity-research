@@ -290,7 +290,7 @@ def test_banner_quotes_are_computed_from_the_data(theme: str) -> None:
     assert quotes["control_top"] == "0.565" and quotes["oos_right"] == "101" and quotes["down_right"] == "118"
     assert quotes["oos_n"] == "196" and quotes["free_pct"] == "82%" and quotes["calls"] == "7,033"
     assert (quotes["zero_pass"], quotes["zero_seeds"]) == (str(zero.gate_passed), str(zero.seeds)) == ("4", "46")
-    assert "Five LLM agents and an ML gate, scored against a pre-registered contract" in svg
+    assert "Five LLM agents and an abstaining ML second opinion, scored against a pre-registered contract" in svg
     assert svg == build_figures.fig_banner(theme)
     assert "<metadata" not in svg and "c2pa" not in svg
     assert 'role="img"' in svg and "<title>" in svg and 'aria-label="Agentic Equity Research.' in svg
@@ -354,3 +354,15 @@ def test_routing_figure_draws_the_calls_of_every_venue(name: str) -> None:
         assert f"{count:,}" in blob and f"({100 * count / total:.0f}%)" in blob, count
     assert "none" in blob and "logged" in blob
     assert f"Filled and metered: {total:,} calls over 33 runs, none without usage" in blob
+
+
+def test_building_the_figures_leaves_matplotlib_settings_as_they_were(tmp_path: Path) -> None:
+    # reproduce.py draws the bench figures after this build, in the same process, and they must match Block C's.
+    import matplotlib
+
+    with matplotlib.rc_context():
+        matplotlib.rcdefaults()
+        before = dict(matplotlib.rcParams)
+        _load().main(["--out", str(tmp_path)])  # a fresh import, so that import-time changes count too
+        changed = {key for key, value in before.items() if matplotlib.rcParams[key] != value}
+    assert changed <= {"backend", "backend_fallback"}, sorted(changed)

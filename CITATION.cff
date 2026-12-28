@@ -5,15 +5,16 @@ type: software
 authors:
   - family-names: "Mendelowitz"
     given-names: "Adi"
-version: "0.4.6"
-date-released: "2026-12-23"
+version: "0.4.7"
+date-released: "2026-12-28"
 license: MIT
 repository-code: "https://github.com/AdiMendelowitz/agentic-equity-research"
 url: "https://adimendelowitz.dev"
 abstract: >-
   A multi-agent LLM equity-research pipeline with cost-governed model routing,
-  deterministic signal code, a calibrated ML gate that can abstain, and an
-  evaluation with a pre-registered control experiment. A research demonstration,
+  deterministic signal code, an abstaining ML second opinion (a blend of a
+  calibrated LightGBM model and a logistic regression) that runs after the
+  agents, and an evaluation with a pre-registered control experiment. A research demonstration,
   not investment advice.
 keywords:
   - multi-agent systems

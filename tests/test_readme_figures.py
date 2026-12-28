@@ -22,7 +22,7 @@ PAGES = {
 }
 MARKDOWN = [ROOT / "README.md", ROOT / "CHANGELOG.md", *sorted((ROOT / "docs").rglob("*.md"))]
 EXPECTED_MERMAID = {"README.md": 1, "docs/evaluation.md": 2, "docs/architecture.md": 3}
-EXPECTED_IMAGES = {"README.md": 4, "docs/evaluation.md": 3, "docs/architecture.md": 0}  # figures shown as pictures
+EXPECTED_IMAGES = {"README.md": 4, "docs/evaluation.md": 7, "docs/architecture.md": 0}  # figures shown as pictures
 LOCAL_IMG = r'<img src="(?!https?:)(?!docs/img/icons/)([^"]+)"'
 BANNERS = {"README.md": 1, "docs/evaluation.md": 0, "docs/architecture.md": 0}  # the H1 banner is one picture
 

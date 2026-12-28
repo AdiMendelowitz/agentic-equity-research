@@ -162,6 +162,53 @@ By conviction bin, the 0.6 bin scored 119 of 261 (0.456), the 0.7 bin 174 of 316
 
 </details>
 
+## Synthetic ML bench
+
+Release 0.4.7 ran a bench of the ML layer on synthetic prices: 20 universes of 25 tickers in each of five cells, with no signal, a signal of strength 0.3 or 0.6 in every ticker, or twice that strength in 12 of the 25 tickers and none in the rest. The arms are B0, the past-only up-rate; B1, logistic regression on `ROC_10` alone; B2, class-balanced logistic regression on all features, raw; B3, calibrated LightGBM per ticker; B4, the blend refitted on every labelled row; B5, pooled calibrated LightGBM; and B6, pooled raw logistic regression. The [design](bench/design-v1.md) was fixed and its manifest digest posted on [issue 55](https://github.com/AdiMendelowitz/agentic-equity-research/issues/55) before the run, and [deviations](bench/deviations.md) records how the run went. The per-universe tables are the `docs/data/bench_*.csv` files, and the frozen analysis code draws the four figures below from them.
+
+<!-- BENCH-PROSE START -->
+These results were obtained on synthetic panels with a known signal, under the design hashed in issue 55 before any result existed.
+
+**Null check, read first.** At signal 0, no arm beat the past-only up-rate significantly by more than the tolerance fixed in the design (smallest Holm-adjusted p 1.000), so the registered leakage check did not fail and the comparisons below can be read.
+
+**P1.** Does refitting on every labelled row help? Yes: at signal 0.3 on every ticker, the blend refitted on every labelled row had the lower log loss, by 0.0418 nats (the released blend minus the all-rows blend: 0.0418, 95% interval 0.0334 to 0.0497, positive favours the all-rows blend; Holm-adjusted p below 0.001 in a family of 6, 20 universes). Under a stationary signal this measures the value of about 15% more recent rows, not ageing under drift.
+
+**P2.** Does pooling across tickers help when every ticker carries the signal? Yes: at signal 0.3 on every ticker, one calibrated LightGBM model pooled over all tickers had the lower log loss, by 0.0330 nats (per-ticker minus pooled: 0.0330, 95% interval 0.0284 to 0.0387, positive favours pooled; Holm-adjusted p below 0.001 in a family of 6, 20 universes).
+
+**P3.** Does pooling across tickers help when only about half of them carry the signal? Yes: with signal 0.6 on 12 of the 25 tickers and none on the other 13, one calibrated LightGBM model pooled over all tickers had the lower log loss, by 0.0266 nats (per-ticker minus pooled: 0.0266, 95% interval 0.0230 to 0.0301, positive favours pooled; Holm-adjusted p below 0.001 in a family of 6, 20 universes).
+
+**P4.** Does the blend beat the past-only up-rate? No, the reverse: at signal 0.3 on every ticker, the blend refitted on every labelled row had the higher log loss, by 0.0330 nats (the blend minus the up-rate: 0.0330, 95% interval 0.0274 to 0.0394, positive favours the up-rate; Holm-adjusted p below 0.001 in a family of 6, 20 universes).
+
+**P5.** Does Platt calibration improve LightGBM's probabilities? Yes: at signal 0.3 on every ticker, Platt-calibrated LightGBM had the lower log loss, by 0.5023 nats (raw minus calibrated: 0.5023, 95% interval 0.4818 to 0.5254, positive favours calibrated; Holm-adjusted p below 0.001 in a family of 6, 20 universes). Both members are trained with class reweighting, so part of any calibration gain corrects the prior shift that reweighting introduces.
+
+**P6.** Does a conformal gate make fewer errors than the current gate at a matched target answer rate? Yes: at signal 0.3 on every ticker, the conformal gate had the lower selective error rate, by 0.0291 (the current gate minus the conformal gate: 0.0291, 95% interval 0.0069 to 0.0580, positive favours the conformal gate; Holm-adjusted p 0.039 in a family of 6, 19 universes, 1 left out, 1 for the current gate's call count and 0 more for the conformal gate's). Flag: coverage not matched, because the median gap between the two gates' realised answer rates exceeded 0.05. In the scored period the conformal gate's calls per universe had a minimum of 80 and a median of 890.5.
+
+Exploratory, outside the Holm family: the sensitivity analysis that leaves out universes whose realised coverage gap exceeds 0.05 was not computed, because only 2 universes would remain, below the 10 it needs.
+
+<!-- BENCH-PROSE END -->
+
+Each panel of the first figure has its own horizontal scale. In the second, the released blend's age counts from the end of its cross-validation block, so its points fall mostly in the last bin, and the step there reflects that geometry as well as age. The fourth shows the margin rule and random abstention only, so it says nothing about P6.
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/bench/q2_arms.dark.svg">
+  <img src="img/bench/q2_arms.svg" alt="Log loss of each arm minus that of B4, the blend refitted on every labelled row, with 95% intervals, per cell" width="900">
+</picture></p>
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/bench/q1_age.dark.svg">
+  <img src="img/bench/q1_age.svg" alt="Log loss against sessions since the last training row for both blends at three refit cadences, signal 0.3" width="720">
+</picture></p>
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/bench/q3_reliability.dark.svg">
+  <img src="img/bench/q3_reliability.svg" alt="Reliability of raw and calibrated LightGBM, logistic regression and the blend, signal 0.3" width="900">
+</picture></p>
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/bench/q4_risk_coverage.dark.svg">
+  <img src="img/bench/q4_risk_coverage.svg" alt="Selective risk against coverage for the margin rule and random abstention in the five cells" width="900">
+</picture></p>
+
 ## Two targets
 
 The ML layer is trained on one definition of "up" and recorded calls are scored on another.

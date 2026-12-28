@@ -7,11 +7,13 @@ This card follows the spirit of Model Cards for Model Reporting (Mitchell et al.
 | Item | Value |
 | --- | --- |
 | Task | Whether the five-day forward return exceeds a 10 basis point cost, per ticker and day |
-| Models | LightGBM and class-balanced logistic regression, combined by an F1-weighted soft vote |
+| Models | LightGBM, Platt-calibrated, and class-balanced logistic regression, uncalibrated, combined by an F1-weighted soft vote |
+| Place in the pipeline | An abstaining second opinion: it runs after synthesis and post-processing, and no agent or synthesis step reads its output |
 | Validation | Purged time-series cross-validation, five folds of 55 bars, a 10-bar gap and a 15% holdout no fit sees |
 | Abstention | A gate on the mean (0.52) and the spread (0.15) of cross-validated macro F1 |
 | Strongest evidence | The pre-registered control: balanced accuracy 0.530 and 0.565 at the two signal strengths, within 0.03 of chance at zero |
-| Weakest points | The calibrator and weight that gate a fold are fitted on earlier folds only, so the gate does not test the final calibrator and weight, and the live prediction is 97 bars past the last fitted row |
+| Synthetic bench, release 0.4.7 | With a signal planted in every ticker, the blend refitted on every labelled row had a log loss 0.0330 nats higher than the past-only up-rate's over 20 universes, and the released blend did worse ([results](../evaluation.md#synthetic-ml-bench)) |
+| Weakest points | The calibrator and weight that gate a fold are fitted on earlier folds only, so the gate does not test the final calibrator and weight, and the live prediction is 97 bars past the last fitted row. On the synthetic bench the blend's probabilities scored worse than a past-only up-rate in every signal cell |
 
 ## Model details
 
@@ -64,6 +66,19 @@ The superiority tests compare each strength with 0.50, and the 0.03 margin appli
 | 15 | provenance: commit, data, store, manifest and prices-file hashes, seed and config hash per scoring run; model id and prompt hash read "not recorded in the store" | Method row: the contract labels it method, so it carries no figure. | `tests/test_eval_run.py::test_provenance_pins_its_field_list`; the provenance record itself is private |
 
 **Timeline (UTC).** Contract bytes final 2026-12-17 13:50 (sha256 763f3f3b0c501cb8c5f97cd7d8f954fea287b751994ffefb0e2139c547855576), maintainer-reported, not independently verifiable. First opening of the out-of-sample rows 2026-12-19 13:19:43, from the runner's access log, maintainer-reported. Public posting of the digest 2026-12-19 16:59:19, [issue 52](https://github.com/AdiMendelowitz/agentic-equity-research/issues/52). This is a privately specified evaluation plan with post-read public disclosure, not a publicly timestamped preregistration. The public issue documents when the digest was posted, not when the plan was final or when the rows were first opened.
+
+**Provenance.** Each input of the out-of-sample evaluation is bound by its sha256 in the [contract](../prereg/eval-contract-v1.md#1-what-the-hash-binds), and the contract's own digest is on [issue 52](https://github.com/AdiMendelowitz/agentic-equity-research/issues/52). The store, manifest and prices files are private; the code files are in the 0.3.2 release.
+
+| Input | Public | sha256 |
+| --- | --- | --- |
+| Evaluation contract, `docs/prereg/eval-contract-v1.md` | yes | `763f3f3b0c501cb8c5f97cd7d8f954fea287b751994ffefb0e2139c547855576` |
+| Frozen copy of the evaluation store, `eval-frozen-20261212.db` | no | `5ef4d300595bef538aceb3c44877323bf262163374a4efb681479a3be29ac582` |
+| Freeze manifest, `manifest-20261212.json` | no | `e4a5b3040991ac0932181b3d5de9364b0994400c3e1f490304d94687d5951f33` |
+| Adjusted closes, `prices-20261212.csv` | no | `81e129f91d1c9b435357fd37dd2f7c4163820871d51b76c489a9c243122a6f7f` |
+| Scoring code, `src/aer/evaluation/scoring.py` at 0.3.2 | yes | `a7e1ce8de4fb29f79f70904532443c8852446ccb0e995c61473b1eb102dce508` |
+| Inference code, `src/aer/evaluation/inference.py` at 0.3.2 | yes | `7f16770c6f91bf87584d94e674533ab7d7de21bb4b0ffe89902b34630827f403` |
+| Session calendar, `src/aer/utils/trading_calendar.py` at 0.3.2 | yes | `97efa30c671d5b36a34dfe58cb189fe230e08975847990284895a64cb6076941` |
+| Power simulation for row 1, `power-sim-v5.csv` | no | `8047237db829063d6a14c486ca36d29b64674533e6dd4bea3a04b1263b6f59a5` |
 
 **Deviations and unresolved checks.**
 

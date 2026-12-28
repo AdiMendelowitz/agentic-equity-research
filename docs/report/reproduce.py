@@ -34,6 +34,7 @@ import io
 import json
 import re
 import shutil
+import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -56,6 +57,7 @@ SKIPPED = "SKIPPED"
 PRIVATE_SKIP = "SKIPPED (built outside this repository)"
 EXPLORATORY_LABEL = "docs/data/exploratory_zero_signal_v3.csv"
 EXPLORATORY_ARGS = ["--seeds", "300", "--start", "2000", "--write"]
+BENCH_PILOT = ROOT / ".scratch" / "bench" / "pilot.json"  # the only thing a run from seeds takes from an earlier one
 REBUILT_DATA = frozenset({COMMITTED_CONTROL.name, COMMITTED_EXPLORATORY.name})
 
 
@@ -92,7 +94,11 @@ def normalise_page(page: bytes) -> bytes:
 
 def private_data_files(data_dir: Path = DATA_DIR) -> list[str]:
     """Names of the data files that this repository cannot rebuild."""
-    return sorted(p.name for p in data_dir.iterdir() if p.is_file() and p.name not in REBUILT_DATA)
+    return sorted(
+        p.name
+        for p in data_dir.iterdir()
+        if p.is_file() and p.name not in REBUILT_DATA and not p.name.startswith("bench_")  # see check_bench
+    )
 
 
 def load_module(name: str, path: Path) -> ModuleType:
@@ -134,6 +140,58 @@ def check_figures(scratch: Path) -> dict[str, str]:
     out = scratch / "img"
     module.main(["--out", str(out)])
     return compare_svg_dirs(out, COMMITTED_IMG)
+
+
+def check_bench(scratch: Path, data_dir: Path = DATA_DIR, img_dir: Path = COMMITTED_IMG / "bench") -> dict[str, str]:
+    """Rebuild the bench tables and figures from the committed per-universe and long-format CSVs."""
+    if not (data_dir / "bench_primary.csv").is_file():
+        print("bench skipped: docs/data/bench_primary.csv does not exist yet")
+        return {"bench tables and figures": SKIPPED}
+    from aer.bench import analysis, figures
+
+    out = scratch / "bench"
+    analysis.derive(data_dir, out, data_dir / "bench_size_check.csv")
+    figures.render(data_dir, out)
+    names = ("bench_primary.csv", "bench_null_check.csv")
+    results = {f"docs/data/{n}": compare_files(out / n, data_dir / n) for n in names}
+    results.update({f"docs/img/bench/{n}": status for n, status in compare_svg_dirs(out, img_dir).items()})
+    return results
+
+
+def _run_tool(name: str, *args: str) -> None:
+    script = str(ROOT / "tools" / name)
+    subprocess.run([sys.executable, script, *args], check=True, cwd=ROOT)  # noqa: S603  # fixed arguments
+
+
+def bench_from_seeds(scratch: Path) -> dict[str, str]:
+    """Run the harness and the analysis from nothing into `<scratch>/seeds` and compare.
+
+    It takes one to three nights and needs the pilot's settings. It is a clean run, so no checkpoint of an earlier run
+    is reused.
+    """
+    from aer.bench import universe
+
+    out = scratch / "seeds"
+    bench_dir = out / "bench"
+    ckpt = bench_dir / "ckpt"
+    if ckpt.is_dir() and any(ckpt.iterdir()):
+        raise RuntimeError(f"refused: {ckpt} is not empty")
+    bench_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(BENCH_PILOT, bench_dir / "pilot.json")
+    _run_tool("bench_run.py", "--root", str(bench_dir))
+    computed = len(list(ckpt.glob("*/*.parquet")))
+    print(f"bench from seeds: {computed} checkpoints computed")
+    expected = len(universe.CELLS) * len(universe.UNIVERSE_SEEDS)
+    if computed != expected:
+        raise RuntimeError(f"the run left {computed} checkpoints, not {expected}")
+    _run_tool("bench_analyse.py", "--ckpt", str(ckpt), "--out", str(out))
+    data = out / "docs" / "data"
+    names = {p.name for folder in (data, DATA_DIR) for p in folder.glob("bench_*.csv")}
+    names.discard("bench_size_check.csv")  # made from the pilot's proxy, not from the seeds
+    results = {f"from seeds: docs/data/{n}": compare_files(data / n, DATA_DIR / n) for n in sorted(names)}
+    figures = compare_svg_dirs(out / "docs" / "img" / "bench", COMMITTED_IMG / "bench")
+    results.update({f"from seeds: docs/img/bench/{n}": status for n, status in figures.items()})
+    return results
 
 
 def check_exploratory(scratch: Path) -> str:
@@ -202,6 +260,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="skip the control v3 and exploratory re-runs (slow: they fit every cell of the grid and 300 seeds)",
     )
     parser.add_argument("--keep", action="store_true", help="keep the scratch folder .scratch/reproduce")
+    parser.add_argument(
+        "--bench-from-seeds", action="store_true", help="also re-run the whole ML bench (one to three nights)"
+    )
     args = parser.parse_args(argv)
 
     scratch = SCRATCH
@@ -227,6 +288,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"traceability: failed with {type(error).__name__}: {error}", file=sys.stderr)
             results.append(("traceability", DIFFERS))
         results.append(("report page", _guarded(lambda: check_report(scratch), "report")))
+        bench = [check_bench] + ([bench_from_seeds] if args.bench_from_seeds else [])
+        for step in bench:
+            try:
+                results.extend(step(scratch).items())
+            except Exception as error:
+                print(f"bench: failed with {type(error).__name__}: {error}", file=sys.stderr)
+                results.append(("bench tables and figures", DIFFERS))
         results.extend((f"docs/data/{name}", PRIVATE_SKIP) for name in private_data_files())
     finally:
         if not args.keep:

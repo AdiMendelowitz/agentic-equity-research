@@ -14,6 +14,16 @@ DATA_DIR = ROOT / "docs" / "data"
 # Hashed with CRLF replaced by LF: .gitattributes sets eol=lf, so a Windows working tree can hold CRLF where a CI
 # checkout holds LF. A change to a pinned file is a data correction; its new value lands with the dated correction note.
 PINS = {
+    "bench_age_bins.csv": "b9574dba89b757b9314bfbf96066107b43128adda2817547d872ef073c9d3557",
+    "bench_null_check.csv": "383b13f124ae30cb5b3235cf2b13c0a93a0f69a6730ebea195130c3d38176ef7",
+    "bench_primary.csv": "6902eb61a0c4b3b43f19d7a125800143af68530a31d520796f71c03c943907a2",
+    "bench_q1.csv": "6f7bea56de75c289de0d7435d204c9acafc263064ec319781acf13e13645c548",
+    "bench_q2.csv": "88ec6787c7a9e297d2f66cdfdaf172de43afafe8007d939747e75cc2f8617158",
+    "bench_q3.csv": "4acde195ead1573bf44c2a0826653fdee3fdaf5f2607710619c7c491eaa260aa",
+    "bench_q4.csv": "faaafbceaec847f8ecf7c01e952be2357385ddc4317ab50e6d07c5220fc3e0ca",
+    "bench_reliability.csv": "8f213f51ff87f9d0df2492049c41b3b95576a48d719852f41af94210f143042d",
+    "bench_risk_coverage.csv": "8bb27af72b7ebbe89e9e83977ee7bda8eac30acf4fc4504629af00e755ed9a8e",
+    "bench_size_check.csv": "e2089618b3f19fb5da33868bbcf7a8393ab991b50eeb322d3eeb441f39b19334",
     "detection_curve.csv": "9c613251bd1efc3a85d7c15bfd583848aae63685466ae21d9107ab196fdd9a83",
     "detection_curve_run1.csv": "202713abf67d50cc8b18c677ff62552118959b29324ee67b4f9aa55eb6868ce3",
     "detection_curve_v3.csv": "0a50a1d5272254ca935deb3e41ddadd87e82e5724a0a5c70ac1ded32def3b9f2",
@@ -49,6 +59,10 @@ def test_normalisation_ignores_line_endings_and_catches_content(tmp_path: Path) 
     edited.write_bytes(b"a,b\n1,3\n")
     assert _normalised_sha256(lf) == _normalised_sha256(crlf)
     assert _normalised_sha256(lf) != _normalised_sha256(edited)
+
+
+def test_released_size_check_is_the_hashed_one() -> None:
+    assert (DATA_DIR / "bench_size_check.csv").read_bytes() == (ROOT / "docs/bench/size-check-v1.csv").read_bytes()
 
 
 @pytest.mark.parametrize("name", sorted(PINS))

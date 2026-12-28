@@ -2,6 +2,26 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.4.7 (28 December 2026)
+
+Added
+- The synthetic ML bench: its harness, analysis and design (`docs/bench/design-v1.md`), fixed and hashed before any bench result was computed. The digest of `docs/bench/manifest-v1.txt` was posted on [issue 55](https://github.com/AdiMendelowitz/agentic-equity-research/issues/55) before the run.
+- The bench's results, on synthetic panels with a known signal: per-universe tables, the six pre-registered comparisons with Holm-adjusted p-values and the null check in `docs/data/bench_*.csv`, four figures in `docs/img/bench/`, and a section in `docs/evaluation.md`. Of the six pre-registered comparisons, 5 significantly favoured the method the question asks about after a Holm adjustment, 1 significantly favoured its comparator, 0 showed no effect of interest and 0 were inconclusive.
+- `docs/bench/deviations.md`, the record of departures from the hashed design (none) and of how the run went.
+- `docs/data/bench_size_check.csv`, a byte-identical copy of the size check in `docs/bench/size-check-v1.csv`, which the report reads.
+- A provenance table in the model card with the sha256 of every input the evaluation contract binds, tied to the contract by a test.
+- A table on the report page that shows, for each figure, the data files it reads, the function that draws it and the test that pins it.
+- Tests that the ML node runs after synthesis and post-processing and feeds no model call, that the "31 rows" and "18 rows" sentences match `docs/data/eval_contract_rows.csv`, that the README's contract links resolve to headings, and that the names in the 0.4.6 entry exist in the code.
+
+Changed
+- The README, the architecture page, the model card, `CITATION.cff` and the banner describe the ML model as an abstaining second opinion that runs after synthesis, and name LightGBM as the only calibrated member of the blend.
+- The README's ML section reports the bench's six comparisons, names the one the blend lost and the arms that beat the up-rate, and the model card gains a row for the bench.
+- The README opens with both main results and the bench's, and its roadmap marks the prediction contract as shipped in 0.4.6, the bench's three roadmap items as done here and one agent against five as release 0.5.0.
+- Figure fixes: the banner's station labels sit below the agent lanes, and in the answer figure the control's value labels clear the dashed line and the first question no longer touches the axis labels.
+
+Notes
+- `--bench-from-seeds` clears its scratch folder at start and end, so an interrupted seed-to-results run restarts from zero. No complete clean rerun from seeds was performed for this release.
+
 ## 0.4.6 (23 December 2026)
 
 Changed

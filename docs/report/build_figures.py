@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import functools
 import hashlib
 import html
 import io
@@ -16,7 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import NoReturn
+from typing import NoReturn, TypeVar
 
 import matplotlib
 import matplotlib.dates as mdates
@@ -31,8 +32,13 @@ from matplotlib.ticker import FuncFormatter
 from scipy.stats import t as student_t
 from sklearn.model_selection import TimeSeriesSplit
 
+T = TypeVar("T")
+
 matplotlib.use("Agg")
-matplotlib.rcParams.update(
+# The settings every figure is drawn and saved under. They are applied only inside _themed, so importing or running
+# this module leaves matplotlib's global settings as they were; the bench figures, drawn later in the same process by
+# docs/report/reproduce.py, depend on that.
+_RC: dict[str, object] = dict(
     {
         "svg.hashsalt": "build_figures-v1",
         "svg.fonttype": "none",
@@ -98,12 +104,23 @@ PALETTE = dict(PALETTES["light"])
 DARK_SUFFIX = ".dark.svg"
 
 
+def _themed(build: Callable[..., T]) -> Callable[..., T]:
+    """Run `build` with the module's settings in force, restoring matplotlib's global settings afterwards."""
+
+    @functools.wraps(build)
+    def run(*args: object, **kwargs: object) -> T:
+        with matplotlib.rc_context(_RC):
+            return build(*args, **kwargs)
+
+    return run
+
+
 def apply_theme(name: str) -> None:
     """Switch the palette and the matplotlib text, axis and background colours; the dark theme is transparent."""
     PALETTE.update(PALETTES[name])
     ink, muted = PALETTE["dark"], PALETTE["grey"]
     ground = "none" if name == "dark" else "#FFFFFF"
-    matplotlib.rcParams.update(
+    _RC.update(
         {
             "text.color": ink,
             "axes.labelcolor": ink,
@@ -302,6 +319,7 @@ def reference_line(ax: Axes) -> Line2D:
     return line
 
 
+@_themed
 def fig_calibration() -> Figure:
     rows = sorted_by_bin(read_rows("eval_calibration.csv"), "conviction_bin")
     labels = [r["conviction_bin"] for r in rows]
@@ -330,6 +348,7 @@ def fig_calibration() -> Figure:
     return fig
 
 
+@_themed
 def fig_recommendation() -> Figure:
     rows = sorted(read_rows("eval_recommendation.csv"), key=lambda r: r["recommendation"])
     labels = [r["recommendation"] for r in rows]
@@ -353,6 +372,7 @@ def fig_recommendation() -> Figure:
     return fig
 
 
+@_themed
 def fig_ml_gate() -> Figure:
     rows = sorted_by_bin(read_rows("eval_ml_gate.csv"), "cv_f1_bin")
     labels = [r["cv_f1_bin"] for r in rows]
@@ -388,6 +408,7 @@ def fig_ml_gate() -> Figure:
     return fig
 
 
+@_themed
 def fig_sharpe() -> Figure:
     rows = sharpe_rows()
     labels = [r["sharpe_bin"] for r in rows]
@@ -409,6 +430,7 @@ def fig_sharpe() -> Figure:
     return fig
 
 
+@_themed
 def fig_runs() -> Figure:
     rows = sorted(read_rows("run_history.csv"), key=lambda r: r["run_date"])
     dates = [date.fromisoformat(r["run_date"]) for r in rows]
@@ -445,6 +467,7 @@ def fig_runs() -> Figure:
     return fig
 
 
+@_themed
 def fig_llm() -> Figure:
     n_runs, entries = read_llm_models()
     totals: dict[str, list[int]] = {}
@@ -490,6 +513,7 @@ def fig_llm() -> Figure:
     return fig
 
 
+@_themed
 def fig_detection() -> Figure:
     rows = read_rows("detection_curve.csv")
     signals = sorted({float(r["signal"]) for r in rows})
@@ -706,6 +730,7 @@ def card_ground(fig: Figure, eyebrow: str | None = None) -> None:
         fig.text(0.035, 1 - 0.2 / height, eyebrow, fontsize=11, fontweight="bold", color=PALETTE["dark"], va="top")
 
 
+@_themed
 def fig_detection_v3() -> Figure:
     points = v3_points()
     fig = plt.figure(figsize=(9.4, 5.6))
@@ -731,6 +756,7 @@ def cv_layout(n_rows: int) -> tuple[list[tuple[range, range]], range, range]:
     return folds, range(0, cv_slice.stop), range(holdout_slice.start, n_rows)
 
 
+@_themed
 def fig_cv_geometry() -> Figure:
     n_rows = MIN_TRAINING_BARS
     folds, cv_block, holdout = cv_layout(n_rows)
@@ -767,6 +793,7 @@ def fig_cv_geometry() -> Figure:
     return fig
 
 
+@_themed
 def fig_hero() -> Figure:
     correct, down, up, resolved = rule_baselines()
     n_runs, entries = read_llm_models()
@@ -932,6 +959,7 @@ def _share_bars(ax: Axes, items: list[tuple[str, int, str]], n: int) -> None:
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0%}"))
 
 
+@_themed
 def fig_answer() -> Figure:
     points = v3_points()
     correct, down, up, resolved = rule_baselines()
@@ -952,7 +980,7 @@ def fig_answer() -> Figure:
     card_ground(fig)
     heights = [1.5, 1.2, 1.45, 1.15, 1.05, 1.05]
     grid = fig.add_gridspec(
-        len(heights), 2, width_ratios=[1.0, 1.2], height_ratios=heights, hspace=0.62, wspace=0.05,
+        len(heights), 2, width_ratios=[1.0, 1.2], height_ratios=heights, hspace=0.62, wspace=0.16,
         left=0.03, right=0.965, top=0.975, bottom=0.05,
     )  # fmt: skip
     for i, (question, evidence, word, colour) in enumerate(rows):
@@ -974,7 +1002,8 @@ def fig_answer() -> Figure:
     for p in points:
         ax.errorbar(p.signal, p.mean, yerr=[[p.mean - p.lower], [p.upper - p.mean]], fmt="o", color=emerald, ms=10,
                     capsize=5, lw=2.4)  # fmt: skip
-        ax.text(p.signal + 0.035, p.mean + 0.035, f"{p.mean:.3f}", color=emerald, fontsize=11.5, fontweight="bold",
+        # raised clear of the dashed best-possible line, which passes just right of the no-signal point
+        ax.text(p.signal + 0.035, p.mean + 0.065, f"{p.mean:.3f}", color=emerald, fontsize=11.5, fontweight="bold",
                 va="center")  # fmt: skip
     ax.axhline(0.5, color=PALETTE["dark"], ls=(0, (4, 3)), lw=1.2)
     ax.set_xticks(xs, ["no signal" if x == 0 else f"signal {x:.1f}" for x in xs])
@@ -1016,7 +1045,7 @@ def fig_answer() -> Figure:
     ax.set_ylim(-0.6, 0.6)
     ax = fig.add_subplot(grid[4, 1])
     ax.axis("off")
-    ax.text(0.02, 0.5, "Roadmap item 5", fontsize=11, color=grey, va="center", style="italic")
+    ax.text(0.02, 0.5, "Roadmap item 4, release 0.5.0", fontsize=11, color=grey, va="center", style="italic")
     ax = fig.add_subplot(grid[5, :])
     _style(ax)
     left = 0
@@ -1038,6 +1067,7 @@ def fig_answer() -> Figure:
     return fig
 
 
+@_themed
 def fig_routing() -> Figure:
     first, second, local, paid, total = routing_counts()
     n_runs, entries = read_llm_models()
@@ -1077,7 +1107,7 @@ BANNER_NAME = "banner.svg"
 BANNER_NAMES = {"light": BANNER_NAME, "dark": dark_name(BANNER_NAME)}
 BANNER_FONT = "'Helvetica Neue', Helvetica, Arial, Inter, sans-serif"
 BANNER_GROUND = {"light": "#FFFFFF", "dark": "#0D1117"}
-BANNER_SUBTITLE = "Five LLM agents and an ML gate, scored against a pre-registered contract"
+BANNER_SUBTITLE = "Five LLM agents and an abstaining ML second opinion, scored against a pre-registered contract"
 
 
 def baseline_counts() -> dict[str, tuple[int, int]]:
@@ -1124,6 +1154,7 @@ def banner_quotes() -> dict[str, str]:
     }
 
 
+@_themed
 def fig_banner(theme: str) -> str:
     """The README banner for one theme as plain SVG text: a centred title, the metro pipeline and four outlined cards."""
     colours = PALETTES[theme]
@@ -1170,7 +1201,7 @@ def fig_banner(theme: str) -> str:
     )
     for x, name, colour in stations:
         parts.append(f'<circle cx="{x:g}" cy="{line_y}" r="8" fill="{card}" stroke="{colour}" stroke-width="3"/>')
-        text(x, line_y + 32, 13, colour, name, 700)
+        text(x, line_y + 56, 13, colour, name, 700)  # below the lowest agent lane, which ends at line_y + 32
     text((xs[1] + xs[2]) / 2, line_y - 50, 13, colours["orange"], "five agents", 700)
     for i, (value, head, sub, colour) in enumerate(cards):
         x = 35 + i * 235
@@ -1202,6 +1233,7 @@ FIGURES: tuple[tuple[str, Callable[[], Figure]], ...] = (
 ) + ((("detection_curve.svg", fig_detection),) if (DATA_DIR / "detection_curve.csv").is_file() else ())
 
 
+@_themed
 def save(fig: Figure, path: Path) -> str:
     buf = io.BytesIO()
     fig.savefig(buf, format="svg", metadata={"Date": None, "Creator": "build_figures"})
