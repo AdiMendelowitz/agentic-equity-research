@@ -2,8 +2,10 @@
 
 import json
 import logging
+import sqlite3
 import threading
 import warnings
+from collections.abc import Callable
 from typing import Annotated, Any, TypedDict
 
 logger = logging.getLogger(__name__)
@@ -17,6 +19,7 @@ warnings.filterwarnings("ignore", category=LangChainPendingDeprecationWarning)
 from operator import add
 
 from langgraph.graph import END, START, StateGraph
+from pydantic import ValidationError
 
 
 def _merge_dicts(a: dict, b: dict) -> dict:
@@ -28,9 +31,12 @@ def _merge_dicts(a: dict, b: dict) -> dict:
 
 from datetime import date as _date
 
-from aer.config import get_settings
 from aer.data.opinions import record_opinion
-from aer.data.prices import get_company_info, get_current_price  # get_current_price kept as fallback
+from aer.data.prices import (
+    get_company_info,
+    get_current_price,  # get_current_price kept as fallback
+    get_price_history_raw,
+)
 from aer.ml.constants import ML_NODE_TIMEOUT_SECONDS, REC_TO_DIRECTION
 from aer.models import (
     AgentOutput,
@@ -41,7 +47,7 @@ from aer.models import (
 )
 from aer.risk.models import FactorLoadings
 from aer.utils.cache import agent_cache, get_recommendation_log_store
-from aer.utils.llm_client import complete
+from aer.utils.llm_client import UnusableReplyError, complete
 from aer.utils.prompt_builders import (
     build_synthesis_json_instruction,
     build_synthesis_system_prompt,
@@ -64,7 +70,6 @@ class BriefState(TypedDict):
     positioning: AgentOutput | None
     company_info: dict | None
     brief: InvestmentBrief | None
-    news: AgentOutput | None
     factor_loadings: FactorLoadings | None
     # Track failed agents for synthesis validation
     failed_agents: Annotated[list[str], add]  # Agents that raised exceptions (reducer: concat lists)
@@ -77,107 +82,63 @@ class BriefState(TypedDict):
 # ---------------------------------------------------------------------------
 
 
+def _agent_update(name: str, run: Callable[[str], AgentOutput], ticker: str) -> dict:
+    """Run one agent and return its state update; an agent that raises becomes a recorded failure.
+
+    The update names only this agent, because the reducers of failed_agents and agent_errors merge the parallel nodes.
+    """
+    try:
+        return {name: run(ticker)}
+    except Exception as e:
+        logger.warning("%s agent failed for %s: %s", name.capitalize(), ticker, e)
+        return {name: None, "failed_agents": [name], "agent_errors": {name: str(e)}}
+
+
+def _fetch_or_none(label: str, fetch: Callable[[str], Any], ticker: str) -> Any | None:
+    """Return fetch(ticker), or None with a warning when the data source fails, so a brief can go on without it."""
+    try:
+        return fetch(ticker)
+    except Exception as e:
+        logger.warning("%s fetch failed for %s: %s", label, ticker, e)
+        return None
+
+
+# One named function per node: aer.utils.call_profile attributes a call to its node by the function name on the stack.
 def _run_fundamental(state: BriefState) -> dict:
     from aer.agents import fundamental  # local import (matches newer node pattern)
 
-    try:
-        result = fundamental.run(state["ticker"])
-    except Exception as e:
-        logger.warning("Fundamental agent failed for %s: %s", state["ticker"], e)
-        # Track agent failure for synthesis validation
-        failed = state.get("failed_agents", [])
-        errors = state.get("agent_errors", {})
-        return {
-            "fundamental": None,
-            "failed_agents": failed + ["fundamental"],
-            "agent_errors": {**errors, "fundamental": str(e)},
-        }
+    ticker = state["ticker"]
+    update = _agent_update("fundamental", fundamental.run, ticker)
+    if update["fundamental"] is None:
+        return update
     # get_company_info is cached by fundamental.run(); read into state so _synthesize
-    # doesn't re-fetch. Isolated try so a failure here doesn't discard result.
-    try:
-        info = get_company_info(state["ticker"])
-        return {"fundamental": result, "company_info": info}
-    except Exception as e:
-        logger.warning("Company info fetch failed for %s: %s", state["ticker"], e)
-        return {"fundamental": result}
+    # doesn't re-fetch. A failure here doesn't discard the agent's result.
+    info = _fetch_or_none("Company info", get_company_info, ticker)
+    return update if info is None else {**update, "company_info": info}
 
 
 def _run_technical(state: BriefState) -> dict:
     from aer.agents import technical  # local import (matches newer node pattern)
 
-    try:
-        return {"technical": technical.run(state["ticker"])}
-    except Exception as e:
-        logger.warning("Technical agent failed for %s: %s", state["ticker"], e)
-        # Track agent failure for synthesis validation
-        failed = state.get("failed_agents", [])
-        errors = state.get("agent_errors", {})
-        return {
-            "technical": None,
-            "failed_agents": failed + ["technical"],
-            "agent_errors": {**errors, "technical": str(e)},
-        }
+    return _agent_update("technical", technical.run, state["ticker"])
 
 
 def _run_macro(state: BriefState) -> dict:
     from aer.agents import macro  # local import (matches newer node pattern)
 
-    try:
-        return {"macro": macro.run(state["ticker"])}
-    except Exception as e:
-        logger.warning("Macro agent failed for %s: %s", state["ticker"], e)
-        # Track agent failure for synthesis validation
-        failed = state.get("failed_agents", [])
-        errors = state.get("agent_errors", {})
-        return {
-            "macro": None,
-            "failed_agents": failed + ["macro"],
-            "agent_errors": {**errors, "macro": str(e)},
-        }
+    return _agent_update("macro", macro.run, state["ticker"])
 
 
 def _run_sentiment(state: BriefState) -> dict:
     from aer.agents import sentiment  # local import (matches newer node pattern)
 
-    try:
-        return {"sentiment": sentiment.run(state["ticker"])}
-    except Exception as e:
-        logger.warning("Sentiment agent failed for %s: %s", state["ticker"], e)
-        # Track agent failure for synthesis validation
-        failed = state.get("failed_agents", [])
-        errors = state.get("agent_errors", {})
-        return {
-            "sentiment": None,
-            "failed_agents": failed + ["sentiment"],
-            "agent_errors": {**errors, "sentiment": str(e)},
-        }
+    return _agent_update("sentiment", sentiment.run, state["ticker"])
 
 
 def _run_positioning(state: BriefState) -> dict:
     from aer.agents import positioning  # local import (matches newer node pattern)
 
-    try:
-        return {"positioning": positioning.run(state["ticker"])}
-    except Exception as e:
-        logger.warning("Positioning agent failed for %s: %s", state["ticker"], e)
-        # Track agent failure for synthesis validation
-        failed = state.get("failed_agents", [])
-        errors = state.get("agent_errors", {})
-        return {
-            "positioning": None,
-            "failed_agents": failed + ["positioning"],
-            "agent_errors": {**errors, "positioning": str(e)},
-        }
-
-
-def _run_news(state: BriefState) -> dict:
-    from aer.agents import news  # local import (matches newer node pattern)
-
-    try:
-        return {"news": news.run(state["ticker"])}
-    except Exception as e:
-        logger.warning("News agent failed for %s: %s", state["ticker"], e)
-        return {"news": None}
+    return _agent_update("positioning", positioning.run, state["ticker"])
 
 
 def _post_process(state: BriefState) -> dict:
@@ -308,13 +269,15 @@ def _run_ml_prediction(state: BriefState) -> dict:
                 brief.ml_prediction = _with_llm_context(hit, brief)
                 return {"brief": brief}
             logger.info("Cached MLPrediction for %s is from another predictor: retraining", ticker)
-        except Exception as e:
+        except ValidationError as e:
             logger.warning("Cached MLPrediction invalid for %s: %s — retraining", ticker, e)
 
     ml: MLPrediction | None = None
 
     def _compute() -> "MLPrediction":
-        return train_and_predict(build_feature_matrix(ticker), ticker)
+        prices = get_price_history_raw(ticker, period="3y")
+        matrix = build_feature_matrix(ticker, prices=prices)
+        return train_and_predict(matrix, ticker, latest_bar=prices.index[-1])
 
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
     future = executor.submit(_compute)
@@ -331,7 +294,7 @@ def _run_ml_prediction(state: BriefState) -> dict:
         ml = _with_llm_context(ml, brief)
         try:
             cache.set(cache_key, ml.model_dump(mode="json"))
-        except Exception as e:
+        except (sqlite3.Error, OSError) as e:
             logger.warning("Failed to cache MLPrediction for %s: %s", ticker, e)
 
     brief.ml_prediction = ml
@@ -367,15 +330,7 @@ def _synthesize(state: BriefState) -> dict:
         raise RuntimeError(f"Only {len(populated)} of 5 agents produced output for {ticker}; synthesis needs two")
     if len(populated) < 5:
         logger.warning("Only %d/5 agents available for %s: %s", len(populated), ticker, populated)
-    _news = state.get("news")
-    if _news is not None and _news.confidence <= 0:
-        logger.info(
-            "News signal suppressed for %s: confidence=0.0 (headline_count=%s)",
-            ticker,
-            _news.metadata.get("headline_count", "?"),
-        )
-        _news = None
-    prompt = build_synthesis_user_message(ticker, agent_outputs, news=_news)
+    prompt = build_synthesis_user_message(ticker, agent_outputs)
 
     system_prompt = build_synthesis_system_prompt(include_options=False)
 
@@ -392,13 +347,9 @@ def _synthesize(state: BriefState) -> dict:
                     json_mode=True,
                     temperature=1.0,  # non-deterministic by design
                 )
-            except ValueError as e:
-                if "No text blocks" in str(e) and _attempt == 0:
-                    logger.warning(
-                        "Synthesis got ToolUseBlock for %s (attempt %d) — retrying with explicit no-tool instruction",
-                        ticker,
-                        _attempt + 1,
-                    )
+            except RuntimeError as e:
+                if isinstance(e.__cause__, UnusableReplyError) and _attempt == 0:
+                    logger.warning("Synthesis got an unusable reply for %s: %s. Retrying", ticker, e.__cause__)
                     continue
                 raise
 
@@ -453,13 +404,15 @@ def _synthesize(state: BriefState) -> dict:
             break
         if synthesis is None:
             raise ValueError("Synthesis loop exited without producing output")
-    except Exception as e:
+    except (RuntimeError, ValueError) as e:
         raise RuntimeError(f"Synthesis LLM call failed for {ticker}: {e}") from e
 
     fund: AgentOutput | None = state.get("fundamental")  # type: ignore[assignment]
     fund_meta = fund.metadata if fund is not None else {}
-    info = state.get("company_info") or get_company_info(ticker)
-    price = fund_meta.get("price") if fund_meta.get("price") is not None else get_current_price(ticker)
+    info = state.get("company_info") or _fetch_or_none("Company info", get_company_info, ticker) or {}
+    price = fund_meta.get("price")
+    if price is None:
+        price = _fetch_or_none("Current price", get_current_price, ticker)
 
     def _ao(v: Any) -> "dict | None":
         # Serialize to dict so Pydantic reconstructs AgentOutput using its own class reference.
@@ -482,7 +435,6 @@ def _synthesize(state: BriefState) -> dict:
         macro=_ao(state.get("macro")),
         sentiment=_ao(state.get("sentiment")),
         positioning=_ao(state.get("positioning")),
-        news=_ao(state.get("news")),
         risks=synthesis.risks,
         catalysts=synthesis.catalysts,
         time_horizon=synthesis.time_horizon,
@@ -496,7 +448,7 @@ def _synthesize(state: BriefState) -> dict:
             conviction=synthesis.conviction,
             price=price,
         )
-    except Exception as e:
+    except (sqlite3.Error, OSError) as e:
         logger.warning("Recommendation logging failed for %s: %s", ticker, e)
 
     return {"brief": brief, "synthesis_model_used": response.model_used}
@@ -520,12 +472,6 @@ def _build_graph() -> Any:
         builder.add_node(name, fn)
         builder.add_edge(START, name)
         builder.add_edge(name, "synthesize")
-
-    # Optional news node - controlled by NEWS_AGENT_ENABLED env flag
-    if get_settings().news_agent_enabled:
-        builder.add_node("news", _run_news)
-        builder.add_edge(START, "news")
-        builder.add_edge("news", "synthesize")
 
     builder.add_node("synthesize", _synthesize)
     builder.add_node("post_process", _post_process)
@@ -565,8 +511,8 @@ def _get_graph() -> Any:
                     # Non-recoverable: missing dep or bad code - persist error to avoid retries.
                     _graph_error = e
                     raise RuntimeError(f"Graph compilation failed (non-recoverable): {e}") from e
-                except Exception as e:
-                    # Transient failure - log but do not set _graph_error so next call retries.
+                except ValueError as e:
+                    # LangGraph rejected the graph - log but do not set _graph_error so next call retries.
                     logger.warning("Graph compilation failed (transient): %s", e)
                     raise RuntimeError(f"Graph compilation failed: {e}") from e
     return _graph
@@ -598,7 +544,6 @@ def invoke_pipeline(ticker: str) -> tuple[InvestmentBrief, dict]:
             "positioning": None,
             "company_info": None,
             "brief": None,
-            "news": None,
             "factor_loadings": None,
             "failed_agents": [],
             "agent_errors": {},

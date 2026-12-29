@@ -2,7 +2,11 @@
 
 import dataclasses
 import logging
+import math
+import os
+from pathlib import Path
 
+import joblib
 import numpy as np
 import pandas as pd
 import pytest
@@ -10,10 +14,12 @@ from sklearn.dummy import DummyClassifier
 from sklearn.metrics import brier_score_loss, f1_score
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.pipeline import Pipeline
+from sklearn.tree import DecisionTreeClassifier
 
 from aer.ml import models as ml_models
 from aer.ml.constants import (
     CV_F1_MEAN_MINIMUM,
+    CV_F1_STD_HARD_LIMIT,
     CV_TEST_SIZE_BARS,
     FEATURE_COLS,
     MIN_TRAINING_BARS,
@@ -25,6 +31,7 @@ from aer.ml.models import (
     FittedEnsemble,
     _cross_validate,
     _fold_f1,
+    _holdout_brier,
     _make_lgbm,
     _make_logistic,
     _make_pipeline,
@@ -171,7 +178,7 @@ def test_train_and_predict_reports_out_of_fold_brier_and_holdout_check(caplog, m
     oof_index, oof_probs = _independent_oof(_make_logistic, X_cv, y_cv)
     assert result.brier_score_raw == pytest.approx(float(brier_score_loss(y_cv[oof_index], oof_probs)), abs=1e-9)
     assert result.trained_on_bars == len(X_cv)
-    assert any("Brier check |" in record.message for record in caplog.records)
+    assert any("Brier diagnostic, gates nothing |" in record.message for record in caplog.records)
 
 
 class _StubPipe:
@@ -238,8 +245,8 @@ def test_predict_proba_up_of_a_real_fit_matches_hand_computation():
     logistic_prob = ens.logistic.predict_proba(X)[:, 1]
     weight = ens.cv_f1_lgbm / (ens.cv_f1_lgbm + ens.cv_f1_logistic)
     np.testing.assert_allclose(ens.predict_proba_up(X), weight * lgbm_prob + (1 - weight) * logistic_prob)
-    assert ens.holdout_brier is not None
-    assert set(ens.holdout_brier) == {"lgbm", "logistic", "ensemble"}
+    assert ens.calibrator is not None and ens.holdout_brier is not None
+    assert set(ens.holdout_brier) == {"lgbm", "lgbm_calibrated", "logistic", "ensemble"}
     assert ens.trained_on_bars == len(_cv_block(df)[0])
 
 
@@ -365,3 +372,101 @@ def test_changing_gap_and_holdout_rows_changes_nothing_that_is_fitted(monkeypatc
     np.testing.assert_allclose(base.lgbm.predict_proba(X_cv), other.lgbm.predict_proba(X_cv), atol=1e-12)
     np.testing.assert_allclose(base.logistic.predict_proba(X_cv), other.logistic.predict_proba(X_cv), atol=1e-12)
     np.testing.assert_allclose(base.predict_proba_up(X_cv), other.predict_proba_up(X_cv), atol=1e-12)
+
+
+def test_cross_validate_scores_an_all_zero_and_an_all_one_fold_at_half_each():
+    y = np.array([0, 1, 0, 1, 0, 1, 0, 0, 0, 1, 1, 1])
+    X = pd.DataFrame({"f": y.astype(float)})
+    train = np.arange(6)
+    splits = [(train, np.array([6, 7, 8])), (train, np.array([9, 10, 11]))]
+    result = _cross_validate(_make_pipeline(DecisionTreeClassifier(random_state=0)), X, y, splits)
+    np.testing.assert_array_equal(result.f1_scores, [0.5, 0.5])
+    assert result.single_class_folds == 2
+
+
+def test_a_writer_that_loses_the_lock_leaves_the_other_writers_temporary_file(tmp_path):
+    model_path = tmp_path / "SYN_2026-01-01.joblib"
+    holder_tmp = model_path.with_suffix(".tmp")
+    with open(model_path.with_suffix(".lock"), "w") as holder_lock:
+        assert ml_models._try_lock_file(holder_lock)
+        try:
+            joblib.dump({"writer": "holder"}, holder_tmp)
+            assert ml_models._atomic_save_model("SYN", model_path, {"writer": "loser"}) is False
+            assert holder_tmp.exists()
+            os.replace(holder_tmp, model_path)
+        finally:
+            ml_models._unlock_file(holder_lock)
+    assert joblib.load(model_path) == {"writer": "holder"}
+
+
+def test_every_save_writes_through_its_own_temporary_file(tmp_path, monkeypatch):
+    model_path = tmp_path / "SYN_2026-01-01.joblib"
+    written: list[Path] = []
+    real = joblib.dump
+
+    def _spy(payload, path):
+        written.append(Path(path))
+        return real(payload, path)
+
+    monkeypatch.setattr(ml_models.joblib, "dump", _spy)
+    assert ml_models._atomic_save_model("SYN", model_path, 1)
+    assert ml_models._atomic_save_model("SYN", model_path, 2)
+    assert written[0] != written[1]
+    assert all(p.parent == tmp_path and p.suffix == ".tmp" for p in written)
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_cleanup_removes_a_day_old_temp_file_and_keeps_a_live_one(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr(ml_models, "MODEL_DIR", tmp_path)
+    stale, live, other = (tmp_path / name for name in ("SYN_a.1.x.tmp", "SYN_a.2.y.tmp", "OTHER_a.1.x.tmp"))
+    for path in (stale, live, other):
+        path.write_bytes(b"partial")
+    for path in (stale, other):
+        os.utime(path, (0, 0))
+    ml_models._cleanup_old_models("SYN")
+    assert (stale.exists(), live.exists(), other.exists()) == (False, True, True)
+
+
+def test_holdout_brier_scores_the_calibrated_lightgbm_member_under_its_own_key():
+    X = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [0.0, 0.0, 0.0]})
+    y = np.array([1, 0, 1])
+    scores = _holdout_brier(_stub_ensemble(_StubCalibrator()), X, y)
+    assert scores is not None
+    calibrated = np.array([0.9, 0.2, 0.5]) * 0.5 + 0.1
+    assert scores["lgbm_calibrated"] == pytest.approx(float(np.mean((calibrated - y) ** 2)))
+    assert scores["lgbm"] == pytest.approx(float(np.mean((np.array([0.9, 0.2, 0.5]) - y) ** 2)))
+
+
+def test_holdout_brier_has_no_calibrated_key_without_a_calibrator():
+    X = pd.DataFrame({"a": [1.0, 2.0, 3.0], "b": [0.0, 0.0, 0.0]})
+    scores = _holdout_brier(_stub_ensemble(None), X, np.array([1, 0, 1]))
+    assert scores is not None
+    assert set(scores) == {"lgbm", "logistic", "ensemble"}
+
+
+def test_logged_brier_diagnostic_compares_the_ensemble_with_the_calibrated_member(caplog, monkeypatch):
+    df = _frame()
+    ens = fit_ensemble(df)
+    assert ens is not None
+    scores = {"lgbm": 0.3, "lgbm_calibrated": 0.1, "logistic": 0.3, "ensemble": 0.2}
+    monkeypatch.setattr(ml_models, "fit_ensemble", lambda *a, **k: dataclasses.replace(ens, holdout_brier=scores))
+    monkeypatch.setattr("aer.ml.predictor.blend_gate", lambda *a, **k: BlendGate((0.6,) * 5))
+    with caplog.at_level(logging.INFO, logger="aer.ml.models"):
+        train_and_predict(df, "TEST")
+    (line,) = [r.getMessage() for r in caplog.records if "Brier diagnostic, gates nothing |" in r.getMessage()]
+    assert "brier_lgbm_calibrated=0.1000" in line
+    assert line.endswith("ensemble_lowest=False")
+
+
+def test_gate_fold_standard_deviation_is_the_population_one(monkeypatch):
+    folds = (0.4, 0.7, 0.4, 0.7, 0.6)  # mean 0.56, squared deviations sum to 0.092
+    gate = BlendGate(folds)
+    assert gate.f1_std == pytest.approx(math.sqrt(0.092 / 5))
+    assert gate.f1_std < CV_F1_STD_HARD_LIMIT < math.sqrt(0.092 / 4)
+    assert gate.passed
+
+    monkeypatch.setattr(ml_models, "_cross_validate", _fixed_f1(list(folds)))
+    ens = fit_ensemble(_frame())
+    assert ens is not None
+    assert ens.cv_f1_std_logistic == pytest.approx(math.sqrt(0.092 / 5))
+    assert ens.gate_passed is True

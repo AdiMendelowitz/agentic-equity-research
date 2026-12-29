@@ -19,6 +19,8 @@ from typing import Any
 import requests
 from openai import OpenAI
 
+from aer.utils import usage_meter
+
 logger = logging.getLogger(__name__)
 
 OLLAMA_BASE_URL: str = "http://localhost:11434/v1"
@@ -142,21 +144,25 @@ def ollama_call(
         # Must use the native ollama library; OpenAI-compat client does not expose format=
         import ollama as _ollama  # lazy import - only needed when json_schema provided
 
-        response = _ollama.chat(
-            model=model,
-            messages=messages,  # type: ignore[arg-type]
-            format=json_schema,
-            options={"temperature": 0, "num_predict": max_tokens},
-        )
+        with usage_meter.count_failed_request("ollama", model):
+            response = _ollama.chat(
+                model=model,
+                messages=messages,  # type: ignore[arg-type]
+                format=json_schema,
+                options={"temperature": 0, "num_predict": max_tokens},
+            )
+        usage_meter.record_ollama_usage(model, response)
         content: str = response.message.content or ""
     else:
         client = OpenAI(base_url=OLLAMA_BASE_URL, api_key="ollama")
-        completion = client.chat.completions.create(
-            model=model,
-            messages=messages,  # type: ignore[arg-type]
-            max_tokens=max_tokens,
-            temperature=0,
-        )
+        with usage_meter.count_failed_request("ollama", model):
+            completion = client.chat.completions.create(
+                model=model,
+                messages=messages,  # type: ignore[arg-type]
+                max_tokens=max_tokens,
+                temperature=0,
+            )
+        usage_meter.record_openai_usage("ollama", model, completion)
         content = completion.choices[0].message.content or ""
 
     logger.info(

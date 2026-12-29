@@ -22,6 +22,7 @@ from aer.demo.control import (  # noqa: E402
     summarise,
     write_csv,
 )
+from aer.ml.models import require_platt_calibrator  # noqa: E402
 
 CSV_PATH = ROOT / "docs" / "data" / "detection_curve.csv"
 MODEL_DIR = ROOT / "artifacts" / "control"
@@ -44,6 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run the pre-registered detection control.")
     parser.add_argument("--one-cell", action="store_true", help="run only signal 0.6, seed 0 and print its timing")
     args = parser.parse_args(argv)
+    require_platt_calibrator()
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     pairs = [(0.6, 0)] if args.one_cell else [(signal, seed) for signal in SIGNALS for seed in SEEDS]
     cells: list[ControlCell] = []

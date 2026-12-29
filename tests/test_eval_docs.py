@@ -211,3 +211,13 @@ def test_readme_gives_the_fresh_clone_command_and_its_last_line_and_a_short_supp
     assert '"RESULT: REPRODUCED"' in script and "`RESULT: REPRODUCED`" in found
     box = found[found.index("> **What this evaluation supports**") :].split("\n\n", 1)[0].splitlines()
     assert 2 <= len(box) <= 5 and not re.search(r"\d", "".join(box))
+
+
+def test_ml_gate_rows_plus_stated_exclusions_equal_the_ticker_days() -> None:
+    card = (ROOT / "docs" / "cards" / "data-card.md").read_text(encoding="utf-8")
+    assert "one row is one ticker-day with an ML record" in card
+    stated = re.search(r"([\d,]+) ticker-days have no ML gate row", card)
+    assert stated is not None
+    gate_rows = sum(int(r["n_rows"]) for r in _csv("eval_ml_gate.csv"))
+    ticker_days = next(int(r["value"]) for r in _csv("eval_sample.csv") if r["metric"] == "brief_days")
+    assert gate_rows + int(stated.group(1).replace(",", "")) == ticker_days

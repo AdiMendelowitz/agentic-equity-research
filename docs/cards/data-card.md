@@ -39,7 +39,7 @@ The unit is the ticker-day, meaning one brief per ticker and day. The [evaluatio
 
 The universe is 50 widely followed US-listed names adopted by the author in the predecessor private project, plus SolarEdge (SEDG) added by the author. The selection date was not recorded. The list was chosen with knowledge of market attention at the time, so results speak for these names only.
 
-The ML gate file `eval_ml_gate.csv` holds 2,112 rows against 2,321 ticker-days. Rows with no ML record are not in `eval_ml_gate.csv`, which is why 209 ticker-days have no ML gate row; the public tree does not show why those days carry no ML record.
+The ML gate file `eval_ml_gate.csv` holds 2,112 rows against 2,321 ticker-days. Rows with no ML record are not in `eval_ml_gate.csv`, which is why 209 ticker-days have no ML gate row; the public tree does not show why those days carry no ML record. Each line of the file is a bin of mean cross-validation F1, and its `n_rows` column counts ticker-days: one row is one ticker-day with an ML record, counted once by its first run.
 
 On 17 November 2026 the evaluation aggregates were corrected. The figures first published on 9 November counted same-day reruns as separate calls. Of the 2,609 rows first published, 288 were second or later runs of a ticker-day already in the store. All figures on recorded output now count one decision per ticker-day and keep the first run of each day. The scored cohort moved from 342 correct of 707 to 314 of 629. Since version 0.2.0 the evaluation store accepts one write per ticker-day.
 

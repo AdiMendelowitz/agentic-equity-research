@@ -1,7 +1,7 @@
 [project]
 name = "agentic-equity-research"
-version = "0.4.7"
-description = "A multi-agent equity-research pipeline with cost-governed LLM routing, Python-first signal logic, a calibrated abstention gate and an honest evaluation layer. Demonstration project; not investment advice."
+version = "0.4.8"
+description = "A multi-agent equity-research pipeline with cost-governed LLM routing, Python-first signal logic, an ML second opinion that can abstain and an honest evaluation layer. Demonstration project; not investment advice."
 readme = "README.md"
 license = { text = "MIT" }
 authors = [{ name = "Adi Mendelowitz" }]
@@ -13,7 +13,7 @@ dependencies = [
     "python-dotenv>=1.0",
     "numpy>=2.1",
     "pandas>=2.2",
-    "scipy>=1.14",
+    "scipy>=1.15",
     "scikit-learn>=1.4",
     "lightgbm>=4.6",
     "statsmodels>=0.14",
@@ -34,7 +34,7 @@ dependencies = [
 
 [project.optional-dependencies]
 live = ["streamlit>=1.40", "plotly>=5.24"]
-dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "ruff>=0.6", "black>=24.0", "mypy>=1.11", "pip-licenses>=5.0", "types-requests", "pandas-stubs", "matplotlib>=3.9", "hypothesis>=6.100", "plotly>=5.24", "streamlit>=1.40"]
+dev = ["pytest>=8.0", "pytest-asyncio>=0.24", "ruff>=0.6", "black>=24.0", "mypy>=1.11", "pip-licenses>=5.0", "types-requests", "pandas-stubs", "matplotlib>=3.9", "hypothesis>=6.100", "plotly>=5.24", "streamlit>=1.40", "pyarrow>=26.0"]
 
 [project.scripts]
 aer-demo = "aer.demo.cli:main"

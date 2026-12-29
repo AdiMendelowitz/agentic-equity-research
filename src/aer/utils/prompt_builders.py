@@ -40,7 +40,6 @@ def build_synthesis_user_message(
     ticker: str,
     agent_outputs: dict[str, Any],
     max_chars_per_agent: int = 2000,
-    news: "AgentOutput | None" = None,  # noqa: F821 - forward ref avoids circular import
     lseg_consensus: dict | None = None,
 ) -> str:
     """Build the synthesis user message, truncating each agent's content to max_chars_per_agent."""
@@ -61,10 +60,6 @@ def build_synthesis_user_message(
             lines.append(
                 f"[LSEG Consensus] direction={direction} | dispersion={dispersion} | beat_prob_4q={beat_str}\n"
             )
-    if news is not None:
-        truncated = news.content[:max_chars_per_agent]
-        conf_str = f" (confidence: {news.confidence:.0%})"
-        lines.append(f"=== NEWS{conf_str} ===\n{truncated}\n")
     lines.append("Based on the above agent analyses, produce a structured investment recommendation.")
     return "\n".join(lines)
 

@@ -4,14 +4,14 @@ Implements run_walk_forward(ticker, as_of_date) which:
 1. Fetches raw price history (split-adjusted, dividend-unadjusted) and drops every bar dated after as_of_date
 2. Checks sufficient history (>= 577 bars on or before as_of_date)
 3. Computes 5 expanding-window fold boundaries, the last OOS window ending at the last usable bar
-4. Generates signals per fold (IS-only history)
+4. Generates each OOS bar's signal from an expanding history that ends at the bar before it
 5. Computes per-fold OOS Sharpe (long-only, long-short) and drawdown
 6. Fetches Fama-French factors per fold (graceful None on unavailability)
-7. Aggregates across folds (mean/std metrics, fold completion count)
+7. Aggregates across folds (mean/std metrics, counts of folds completed and folds without metrics)
 
 Fold geometry
  - IS window: expanding from bar 0 to a growing end
- - Purge gap: 10 bars dropped after the IS window
+ - Purge gap: 10 bars after the IS window that are not scored; they enter the history behind later signals
  - OOS window: fixed 55-bar window after the purge gap
  - 5 folds; the layout is anchored to the end of the history, so fold 4 ends at the last bar and fold 0 has at
    least the 252-bar minimum IS window
@@ -23,7 +23,9 @@ Design:
  - Signal-price reconciliation both use raw prices from get_price_history_raw
  - Per-fold error tracking: a failed signal on any OOS bar, or any other exception outside the metric steps, sets
    fold_error and the fold is not counted as completed; a failed Sharpe or drawdown calculation leaves that metric
-   None and the fold still counts; other folds complete
+   None; other folds complete
+ - A fold without an error counts as completed only when at least one out-of-sample Sharpe ratio is finite (a flat
+   position gives NaN); otherwise it counts as a fold without metrics
  - Per-fold factor data graceful None if Ken French absent; walk-forward continues
  - Seeding random.seed(42) at function entry for reproducibility
 """
@@ -31,6 +33,7 @@ Design:
 from __future__ import annotations
 
 import logging
+import math
 import random
 from datetime import date
 
@@ -138,6 +141,7 @@ def run_walk_forward(ticker: str, as_of_date: date) -> WalkForwardResult:
     # Process each fold
     fold_results: list[FoldResult] = []
     n_folds_completed = 0
+    n_folds_without_metrics = 0
     n_folds_with_factor_alpha = 0
 
     for fold_idx, (is_start_bar, is_end_bar, oos_start_bar, oos_end_bar) in enumerate(fold_boundaries):
@@ -149,7 +153,7 @@ def run_walk_forward(ticker: str, as_of_date: date) -> WalkForwardResult:
         factor_alpha_significant: bool = False
 
         try:
-            # Slice IS history (IS-only, no OOS lookahead)
+            # Slice IS history (window dates and factor loadings)
             is_history = price_history.iloc[is_start_bar:is_end_bar]
             is_start_date = is_history.index[0].date()
             is_end_date = is_history.index[-1].date()
@@ -161,25 +165,22 @@ def run_walk_forward(ticker: str, as_of_date: date) -> WalkForwardResult:
             oos_end_date = oos_history.index[-1].date()
             n_oos_bars = len(oos_history)
 
-            # Wrap IS history with MultiIndex for signal_generator.generate
+            # Wrap the history with MultiIndex for signal_generator.generate
             # signal_generator expects MultiIndex columns: (field, ticker)
-            is_multiindex = pd.MultiIndex.from_tuples([(col, ticker) for col in is_history.columns])
-            is_history_multiindex = is_history.copy()
-            is_history_multiindex.columns = is_multiindex
+            signal_history = price_history.iloc[is_start_bar:oos_end_bar].copy()
+            signal_history.columns = pd.MultiIndex.from_tuples([(col, ticker) for col in signal_history.columns])
 
-            # Generate signals for all OOS bars one bar at a time (IS-only history)
+            # Generate signals for all OOS bars one bar at a time
             from aer.simulation.signal_generator import generate  # Local import to avoid circular dependency
 
             oos_signals: list[str] = []
             for oos_bar_idx in range(oos_start_bar, oos_end_bar):
-                # The history passed below stays fixed at is_end_bar; only the signal date advances
                 signal_date = price_history.index[oos_bar_idx]
 
-                # Call signal_generator.generate() with IS-only history
-                # (is_end_bar prevents OOS lookahead; is_history_multiindex contains [is_start:is_end] only)
+                # The history ends at the bar before signal_date, so no signal sees its own or a later bar
                 # A failed signal fails the fold: substituting HOLD would score a flat position as a strategy result.
                 try:
-                    signals = generate(is_history_multiindex, signal_date, [ticker])
+                    signals = generate(signal_history.iloc[: oos_bar_idx - is_start_bar], signal_date, [ticker])
                 except Exception as sig_err:
                     raise RuntimeError(f"signal generation failed at {signal_date}: {sig_err}") from sig_err
                 if not signals:
@@ -242,7 +243,10 @@ def run_walk_forward(ticker: str, as_of_date: date) -> WalkForwardResult:
                 factor_alpha = None
                 factor_alpha_significant = False
 
-            n_folds_completed += 1
+            if any(s is not None and math.isfinite(s) for s in (oos_sharpe_long, oos_sharpe_ls)):
+                n_folds_completed += 1
+            else:
+                n_folds_without_metrics += 1
 
         except Exception as e:
             # Per-fold error handling
@@ -294,6 +298,7 @@ def run_walk_forward(ticker: str, as_of_date: date) -> WalkForwardResult:
         std_oos_sharpe_ls=std_oos_sharpe_ls,
         mean_oos_drawdown=mean_oos_drawdown,
         n_folds_completed=n_folds_completed,
+        n_folds_without_metrics=n_folds_without_metrics,
         n_folds_with_factor_alpha=n_folds_with_factor_alpha,
         insufficient_history=False,
     )

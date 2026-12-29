@@ -116,6 +116,10 @@ def _get_anthropic_client() -> anthropic.Anthropic:
     return _anthropic_client
 
 
+class UnusableReplyError(ValueError):
+    """The Anthropic reply holds no usable text, or no usable JSON when JSON mode asked for it."""
+
+
 @dataclasses.dataclass(frozen=True)
 class LLMResponse:
     """
@@ -219,6 +223,10 @@ def _call_anthropic_fallback(
     The Anthropic SDK has no response_format JSON mode, so when json_mode is set
     we append the JSON-only suffix and strip markdown fences from the reply - the
     model otherwise wraps valid JSON in ```json fences that break json.loads.
+    Only the leading JSON value is returned, so trailing prose is dropped.
+
+    Raises UnusableReplyError when the reply holds no text, or in JSON mode no JSON
+    value, an empty one, or an object without a non-blank key.
     """
     client = _get_anthropic_client()
 
@@ -238,27 +246,29 @@ def _call_anthropic_fallback(
 
     # User content is NOT cached: per-ticker prompts vary too much for cache_control on the user turn
     # to yield meaningful savings - the system prompt cache covers the high-repetition tokens.
-    try:
-        request: dict[str, Any] = {
-            "model": model,
-            "max_tokens": max_tokens,
-            "system": system_block,
-            "messages": [{"role": "user", "content": user_message}],
-            "timeout": ANTHROPIC_FALLBACK_TIMEOUT,
-        }
-        if temperature != 1.0:
-            request["temperature"] = temperature
+    with usage_meter.count_failed_request("anthropic", model):
         try:
-            response = client.messages.create(**request)
-        except TypeError as e:
-            # SDK versions differ on which sampling parameters Messages.create accepts; the call matters more than the knob.
-            if "temperature" in str(e) and "temperature" in request:
-                request.pop("temperature")
+            request: dict[str, Any] = {
+                "model": model,
+                "max_tokens": max_tokens,
+                "system": system_block,
+                "messages": [{"role": "user", "content": user_message}],
+                "timeout": ANTHROPIC_FALLBACK_TIMEOUT,
+            }
+            if temperature != 1.0:
+                request["temperature"] = temperature
+            try:
                 response = client.messages.create(**request)
-            else:
-                raise
-    except httpx.TimeoutException as e:
-        raise RuntimeError(f"Anthropic fallback timeout ({ANTHROPIC_FALLBACK_TIMEOUT}s): {e}") from e
+            except TypeError as e:
+                # SDK versions differ on which sampling parameters Messages.create accepts;
+                # the call matters more than the knob.
+                if "temperature" in str(e) and "temperature" in request:
+                    request.pop("temperature")
+                    response = client.messages.create(**request)
+                else:
+                    raise
+        except httpx.TimeoutException as e:
+            raise RuntimeError(f"Anthropic fallback timeout ({ANTHROPIC_FALLBACK_TIMEOUT}s): {e}") from e
 
     # metered before any content check: an empty or non-text answer is still billed
     _u = getattr(response, "usage", None)
@@ -272,7 +282,7 @@ def _call_anthropic_fallback(
     )
 
     if not response.content:
-        raise ValueError(f"Empty Anthropic response: no content blocks returned by model {model!r}")
+        raise UnusableReplyError(f"Empty Anthropic response: no content blocks returned by model {model!r}")
     text_parts = [b.text for b in response.content if hasattr(b, "text")]
     if not text_parts:
         block_types = [type(b).__name__ for b in response.content]
@@ -282,12 +292,14 @@ def _call_anthropic_fallback(
             model,
             block_types,
         )
-        raise ValueError(f"No text blocks in Anthropic response from model {model!r}; got block types: {block_types}")
+        raise UnusableReplyError(
+            f"No text blocks in Anthropic response from model {model!r}; got block types: {block_types}"
+        )
     content = "".join(text_parts)
     if json_mode and content:
         content = _strip_json_fences(content)
     if not content:
-        raise ValueError(f"Empty text in Anthropic response from model {model!r}")
+        raise UnusableReplyError(f"Empty text in Anthropic response from model {model!r}")
 
     in_tok = getattr(response.usage, "input_tokens", None) or 0
     out_tok = getattr(response.usage, "output_tokens", None) or 0
@@ -320,6 +332,16 @@ def _call_anthropic_fallback(
             out_tok,
             max_tokens,
         )
+
+    if json_mode:
+        body = content.lstrip()
+        try:
+            parsed, end = json.JSONDecoder().raw_decode(body)
+        except json.JSONDecodeError as e:
+            raise UnusableReplyError(f"Invalid JSON in Anthropic response from model {model!r}: {e}") from e
+        if not parsed or (isinstance(parsed, dict) and not any(k.strip() for k in parsed)):
+            raise UnusableReplyError(f"Empty JSON in Anthropic response from model {model!r}")
+        content = body[:end]
 
     return (
         content,

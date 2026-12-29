@@ -1,6 +1,8 @@
 """Tests for the LangGraph pipeline: synthesis output validation, the synthesis node, opinion rows, the ML node."""
 
 import json
+import sqlite3
+import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -373,11 +375,12 @@ class TestRunMLPredictionContract:
 
         state = _make_ml_state()
         state["brief"].recommendation = recommendation
-        cache = Cache(db_path=str(tmp_path / "ml_test.db"))
+        cache = _DomainCache(Cache(db_path=str(tmp_path / "ml_test.db")), 60, "agent")
         with patch("aer.ml.models.train_and_predict", return_value=prediction):
             with patch("aer.ml.features.build_feature_matrix", return_value=MagicMock()):
-                with patch("aer.graph.agent_cache", return_value=cache):
-                    return _run_ml_prediction(state)["brief"].ml_prediction
+                with patch("aer.graph.get_price_history_raw", return_value=MagicMock()):
+                    with patch("aer.graph.agent_cache", return_value=cache):
+                        return _run_ml_prediction(state)["brief"].ml_prediction
 
     def test_run_ml_prediction_agreement_follows_the_blend(self, tmp_path) -> None:
         """The blend says UP while the member's raw probability is below 0.5."""
@@ -402,3 +405,172 @@ class TestRunMLPredictionContract:
     def test_run_ml_prediction_none_result_no_crash(self, tmp_path) -> None:
         """train_and_predict returns None → brief.ml_prediction is None, no exception."""
         assert self._run(tmp_path, None) is None, "ml_prediction must be None when train_and_predict returns None"
+
+
+def _wrapped_failure(cause: Exception) -> RuntimeError:
+    error = RuntimeError("All providers failed")
+    error.__cause__ = cause
+    return error
+
+
+def _usable_reply() -> MagicMock:
+    response = MagicMock()
+    response.content = json.dumps(
+        {"recommendation": "BUY", "conviction": 0.7, "summary": "ok", "risks": ["r"], "catalysts": ["c"]}
+    )
+    return response
+
+
+class TestSynthesisUnusableReply:
+    def test_one_unusable_reply_is_retried(self) -> None:
+        from aer.graph import _synthesize
+        from aer.utils.llm_client import UnusableReplyError
+
+        outcomes = [_wrapped_failure(UnusableReplyError("No text blocks")), _usable_reply()]
+        with (
+            patch("aer.graph.complete", side_effect=outcomes) as mock_complete,
+            patch("aer.graph.get_recommendation_log_store"),
+        ):
+            result = _synthesize(_synthesis_state())
+
+        assert mock_complete.call_count == 2
+        assert result["brief"].recommendation == "BUY"
+
+    @pytest.mark.parametrize("unusable, calls", [(False, 1), (True, 2)])
+    def test_other_causes_and_a_second_unusable_reply_fail(self, unusable: bool, calls: int) -> None:
+        from aer.graph import _synthesize
+        from aer.utils.llm_client import UnusableReplyError
+
+        cause = UnusableReplyError("Empty text") if unusable else ConnectionError("down")
+        with patch("aer.graph.complete", side_effect=_wrapped_failure(cause)) as mock_complete:
+            with pytest.raises(RuntimeError, match="Synthesis LLM call failed"):
+                _synthesize(_synthesis_state())
+
+        assert mock_complete.call_count == calls
+
+
+def _stub_run(monkeypatch: pytest.MonkeyPatch, failing: tuple[str, ...] = ()) -> dict:
+    """Run the whole graph with stubbed agents, the named ones raising; return the final state."""
+    import aer.graph as g
+    from aer.agents import fundamental, macro, positioning, sentiment, technical
+
+    modules = {
+        "fundamental": fundamental,
+        "technical": technical,
+        "macro": macro,
+        "sentiment": sentiment,
+        "positioning": positioning,
+    }
+
+    def _stub(name: str):
+        def _run(ticker: str) -> object:
+            if name in failing:
+                raise ConnectionError(f"{name} feed down")
+            return _synthesis_state()[name]
+
+        return _run
+
+    for name, module in modules.items():
+        monkeypatch.setattr(module, "run", _stub(name))
+    monkeypatch.setattr(g, "_post_process", lambda state: {"brief": state["brief"]})
+    monkeypatch.setattr(g, "_run_ml_prediction", lambda state: {"brief": state["brief"]})
+    monkeypatch.setattr(g, "get_company_info", lambda ticker: {"name": "Apple Inc."})
+    monkeypatch.setattr(g, "get_current_price", lambda ticker: 185.5)
+    monkeypatch.setattr(g, "complete", lambda **kwargs: _usable_reply())
+    monkeypatch.setattr(g, "get_recommendation_log_store", MagicMock())
+    initial = {"ticker": "AAPL", "failed_agents": [], "agent_errors": {}}
+    return g._build_graph().invoke(initial)
+
+
+def test_the_news_flag_adds_no_node_and_the_run_completes(monkeypatch: pytest.MonkeyPatch) -> None:
+    import aer.graph as g
+    from aer.config import reset_settings_cache
+
+    monkeypatch.setenv("NEWS_AGENT_ENABLED", "true")
+    reset_settings_cache()
+    try:
+        assert "news" not in g._build_graph().get_graph().nodes
+        assert _stub_run(monkeypatch)["brief"].recommendation == "BUY"
+    finally:
+        reset_settings_cache()
+
+
+@pytest.mark.parametrize("name", ["fundamental", "technical", "macro", "sentiment", "positioning"])
+def test_a_failed_agent_node_reports_only_its_own_failure(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    import importlib
+
+    import aer.graph as g
+    from aer.utils.call_profile import attribute_node
+
+    nodes: list[str | None] = []
+
+    def _raise(ticker: str) -> None:
+        nodes.append(attribute_node(sys._getframe()))
+        raise ConnectionError(f"{ticker} feed down")
+
+    monkeypatch.setattr(importlib.import_module(f"aer.agents.{name}"), "run", _raise)
+    state = {"ticker": "AAPL", "failed_agents": ["earlier"], "agent_errors": {"earlier": "x"}}
+    assert getattr(g, f"_run_{name}")(state) == {
+        name: None,
+        "failed_agents": [name],
+        "agent_errors": {name: "AAPL feed down"},
+    }
+    assert nodes == [name]
+
+
+def test_two_failed_agents_are_listed_once_each_and_the_brief_is_still_produced(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    final = _stub_run(monkeypatch, failing=("macro", "sentiment"))
+    assert sorted(final["failed_agents"]) == ["macro", "sentiment"]
+    assert final["agent_errors"] == {"macro": "macro feed down", "sentiment": "sentiment feed down"}
+    assert final["brief"].recommendation == "BUY"
+    assert final["company_info"] == {"name": "Apple Inc."}
+
+
+def test_company_info_failure_keeps_the_fundamental_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    import aer.graph as g
+    from aer.agents import fundamental
+
+    output = _synthesis_state()["fundamental"]
+    monkeypatch.setattr(fundamental, "run", lambda ticker: output)
+    monkeypatch.setattr(g, "get_company_info", MagicMock(side_effect=ConnectionError("down")))
+    assert g._run_fundamental({"ticker": "AAPL"}) == {"fundamental": output}
+
+
+def test_a_brief_survives_when_the_failed_agents_data_source_is_still_down(monkeypatch: pytest.MonkeyPatch) -> None:
+    import aer.graph as g
+
+    down = MagicMock(side_effect=ConnectionError("down"))
+    monkeypatch.setattr(g, "get_company_info", down)
+    monkeypatch.setattr(g, "get_current_price", down)
+    monkeypatch.setattr(g, "complete", lambda **kwargs: _usable_reply())
+    state = {**_synthesis_state(), "fundamental": None, "company_info": None, "failed_agents": ["fundamental"]}
+    brief = g._synthesize(state)["brief"]
+    assert (brief.recommendation, brief.current_price) == ("BUY", None)
+    assert down.call_count == 2
+
+
+def test_a_defect_in_synthesis_keeps_its_own_type(monkeypatch: pytest.MonkeyPatch) -> None:
+    import aer.graph as g
+
+    monkeypatch.setattr(g, "complete", MagicMock(side_effect=TypeError("unexpected keyword")))
+    with pytest.raises(TypeError, match="unexpected keyword"):
+        g._synthesize(_synthesis_state())
+
+
+@pytest.mark.parametrize(("error", "stops"), [(sqlite3.OperationalError("locked"), False), (KeyError("typo"), True)])
+def test_only_storage_errors_in_the_recommendation_log_are_tolerated(
+    monkeypatch: pytest.MonkeyPatch, error: Exception, stops: bool
+) -> None:
+    import aer.graph as g
+
+    store = MagicMock()
+    store.log.side_effect = error
+    monkeypatch.setattr(g, "complete", lambda **kwargs: _usable_reply())
+    monkeypatch.setattr(g, "get_recommendation_log_store", lambda: store)
+    if stops:
+        with pytest.raises(KeyError):
+            g._synthesize(_synthesis_state())
+    else:
+        assert g._synthesize(_synthesis_state())["brief"].recommendation == "BUY"

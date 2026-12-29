@@ -58,7 +58,7 @@ def _gate_values(series: SyntheticSeries, model_dir: Path) -> dict[str, object]:
     ml_models.MODEL_DIR = model_dir
     try:
         matrix = build_feature_matrix(series.ticker, prices=series.prices)
-        result = ml_models.train_and_predict(matrix, series.ticker)
+        result = ml_models.train_and_predict(matrix, series.ticker, latest_bar=series.prices.index[-1])
     except Exception as exc:
         return _abstained(f"exception {type(exc).__name__}")
     finally:
@@ -70,6 +70,8 @@ def _gate_values(series: SyntheticSeries, model_dir: Path) -> dict[str, object]:
         out = _abstained("too few labelled rows for cross-validation")
         out.update(rows=rows, min_rows=ml_constants.MIN_TRAINING_BARS)
         return out
+    if result.blend_cv_f1_mean is None:
+        return _abstained("the latest session has missing features")
     out = _abstained("cross-validation score below the gate threshold")
     out["cv_f1"] = result.blend_cv_f1_mean
     return out

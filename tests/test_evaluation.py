@@ -463,16 +463,16 @@ def test_review_flags_suppressed_before_baseline(tmp_path, monkeypatch):
     monkeypatch.setattr(ws, "_EVAL_DB_PATH", tmp_path / "eval.db")
     ws._init_db()
     flags = ws.should_trigger_review()
-    assert all(v is False for v in flags.values())
+    assert all(v is None for v in flags.values())
 
 
-def test_both_degraded_flag_set(tmp_path, monkeypatch):
+def test_combined_flag_is_reported_below_the_baseline(tmp_path, monkeypatch):
     import aer.evaluation.weekly_scorer as ws
-    from aer.ml.constants import BASELINE_WINDOW_WEEKS
+    from aer.ml.constants import MIN_OOS_FOR_MEANINGFUL_ACCURACY
 
     monkeypatch.setattr(ws, "_EVAL_DB_PATH", tmp_path / "eval.db")
     ws._init_db()
-    min_n = int(BASELINE_WINDOW_WEEKS * 5) + 1
+    min_n = MIN_OOS_FOR_MEANINGFUL_ACCURACY
     now = time.time()
     conn = sqlite3.connect(str(tmp_path / "eval.db"))
     for i in range(min_n):
@@ -484,7 +484,73 @@ def test_both_degraded_flag_set(tmp_path, monkeypatch):
     conn.commit()
     conn.close()
     flags = ws.should_trigger_review()
-    assert "both_degraded" in flags
+    assert flags["ml_below_floor_and_insufficient_data"] is True
+
+
+def _seed_resolved(tmp_path, ticker: str, n: int, correct_every: int = 1) -> None:
+    """Insert n resolved rows in which every correct_every-th ML and agent call is correct."""
+    now = time.time()
+    conn = sqlite3.connect(str(tmp_path / "eval.db"))
+    for i in range(n):
+        correct = int(i % correct_every == 0)
+        conn.execute(
+            "INSERT INTO agent_eval (ticker, brief_date, recommendation, conviction, resolution_status, "
+            "synth_correct, ml_correct, resolution_attempts, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (
+                ticker,
+                (date(2024, 1, 1) + timedelta(days=i)).isoformat(),
+                "BUY",
+                0.7,
+                "RESOLVED",
+                correct,
+                correct,
+                0,
+                now,
+                now,
+            ),
+        )
+    conn.commit()
+    conn.close()
+
+
+@pytest.mark.parametrize(("correct_every", "expected"), [(5, True), (2, False)])
+def test_accuracy_floor_flag_is_a_level_and_is_not_named_as_drift(tmp_path, monkeypatch, correct_every, expected):
+    from aer.ml.constants import MIN_OOS_FOR_MEANINGFUL_ACCURACY
+
+    ws = _scorer(tmp_path, monkeypatch)
+    ws._init_db()
+    _seed_resolved(tmp_path, "AAPL", MIN_OOS_FOR_MEANINGFUL_ACCURACY, correct_every)
+    flags = ws.should_trigger_review()
+    assert flags["ml_accuracy_below_floor"] is expected
+    assert not [key for key in flags if "drift" in key]
+
+
+def test_accurate_models_with_one_ticker_short_of_rows_do_not_set_the_combined_flag(tmp_path, monkeypatch):
+    from aer.ml.constants import MIN_OOS_FOR_DECISIONS
+
+    ws = _scorer(tmp_path, monkeypatch)
+    ws._init_db()
+    _seed_resolved(tmp_path, "AAPL", MIN_OOS_FOR_DECISIONS)
+    _seed_resolved(tmp_path, "GOOG", MIN_OOS_FOR_DECISIONS - 1)
+    flags = ws.should_trigger_review()
+    assert flags["insufficient_data"] is True
+    assert flags["ml_below_floor_and_insufficient_data"] is False
+
+
+@pytest.mark.parametrize("short_by", [1, 0])
+def test_flags_are_not_evaluable_while_any_ticker_is_below_the_minimum(tmp_path, monkeypatch, short_by):
+    from aer.ml.constants import MIN_OOS_FOR_MEANINGFUL_ACCURACY
+
+    ws = _scorer(tmp_path, monkeypatch)
+    ws._init_db()
+    _seed_resolved(tmp_path, "AAPL", MIN_OOS_FOR_MEANINGFUL_ACCURACY + 1)
+    _seed_resolved(tmp_path, "GOOG", MIN_OOS_FOR_MEANINGFUL_ACCURACY - short_by)
+    flags = ws.should_trigger_review()
+    assert len(flags) == 3
+    if short_by:
+        assert all(value is None for value in flags.values())
+    else:
+        assert all(isinstance(value, bool) for value in flags.values())
 
 
 def test_trading_calendar_bday_consistency():
@@ -630,6 +696,17 @@ def test_brief_bar_on_another_date_stays_pending(tmp_path, monkeypatch):
     assert _rows(tmp_path, "resolution_status, resolution_attempts") == [("PENDING", 1)]
 
 
+def test_price_series_starting_one_day_late_keeps_the_row_pending_and_spends_an_attempt(tmp_path, monkeypatch):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws)
+    assert _rows(tmp_path, "resolution_status, resolution_attempts") == [("PENDING", 0)]
+    ws._now_et = lambda: _et(2026, 10, 14, 17)
+    late = _fake_download({"2026-10-05": 100.0, "2026-10-12": 110.0})
+    with patch("aer.evaluation.weekly_scorer.yf.download", side_effect=late):
+        assert ws.resolve_pending_outcomes() == 0
+    assert _rows(tmp_path, "resolution_status, resolution_attempts, actual_5d_return") == [("PENDING", 1, None)]
+
+
 def test_resolution_date_before_the_close_is_not_eligible_and_after_it_is(tmp_path, monkeypatch):
     ws = _scorer(tmp_path, monkeypatch)
     _record(ws)
@@ -639,6 +716,19 @@ def test_resolution_date_before_the_close_is_not_eligible_and_after_it_is(tmp_pa
     download.assert_not_called()
     assert _rows(tmp_path, "resolution_status, resolution_attempts") == [("PENDING", 0)]
     resolved, _ = _resolve_at(ws, _et(2026, 10, 9, 16), closes)
+    assert resolved == 1
+
+
+@pytest.mark.parametrize("hour", [0, 9, 12, 15])
+def test_no_attempt_and_no_download_at_any_hour_of_the_resolution_day_before_the_close(tmp_path, monkeypatch, hour):
+    ws = _scorer(tmp_path, monkeypatch)
+    _record(ws)
+    closes = {BRIEF_DAY: 100.0, RESOLUTION_DAY: 110.0}
+    resolved, download = _resolve_at(ws, _et(2026, 10, 9, hour), closes)
+    assert resolved == 0
+    download.assert_not_called()
+    assert _rows(tmp_path, "resolution_status, resolution_attempts") == [("PENDING", 0)]
+    resolved, _ = _resolve_at(ws, _et(2026, 10, 9, 17), closes)
     assert resolved == 1
 
 

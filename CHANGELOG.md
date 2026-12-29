@@ -2,6 +2,33 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.4.8 (29 December 2026)
+
+Changed
+- One helper runs the five agent nodes. Each node reports only its own failure, and the brief continues when company data or the current price cannot be fetched.
+- The exception handlers in `src/aer/graph.py` name the errors they expect. The agent boundary and the optional enrichment steps still catch every error, so one failed agent does not stop a brief.
+- A live ML prediction is skipped when the latest price bar has missing features. Before, the newest complete row was scored without notice.
+- The walk-forward signal for a bar reads history up to the bar before it. `n_folds_completed` counts only folds with at least one finite out-of-sample Sharpe ratio, and the new `n_folds_without_metrics` counts the others. The `version` field of the result stays at 1.0 (issue #18), so stored results from before this release count folds by the earlier rule.
+- The weekly review flags are `ml_accuracy_below_floor` and `ml_below_floor_and_insufficient_data`, and a flag that cannot be evaluated is empty instead of false.
+- The recommendation log refuses a recommendation time that is not before the evaluation window opens. A new opinion row always stores its forward return as NULL until the outcome is known.
+- A saved predictor records its training target. `Predictor.load` rejects a file that holds another target or none. The pipeline itself never loads a saved file.
+- An unusable model reply raises a named error, and the synthesis step retries it once. In JSON mode the paid fallback rejects a reply without a usable JSON value and drops any text after that value.
+- The usage meter also counts Ollama calls and failed requests, the latter in the new field `calls_failed`.
+- The holdout Brier scores are logged as a diagnostic that gates nothing, with the calibrated LightGBM member under its own key.
+- The control scripts stop before the first cell when the Platt calibrator cannot be fitted.
+- Dependency updates in `uv.lock`: langgraph 1.3.5 (with langgraph-prebuilt 1.2.0), yfinance 1.9.0, anthropic 2.23.0, openai 3.74.1 and ruff 0.17.8. No other package moves, and the numerical packages keep their versions.
+- The scipy floor is 1.15, and the dev extra names pyarrow with a floor of 26.0.
+- The package description names the ML layer as an ML second opinion that can abstain.
+- No published figure changes. This release changes `uv.lock` and other files that the bench manifest lists, so the bench digest is checked, and `--bench-from-seeds` is run, at tag v0.4.7.
+- The model card and ADR 0004 say that the gate uses the population standard deviation of the fold scores (issue #40), and the data card gives the unit of each line in `eval_ml_gate.csv` (issue #32, still open).
+
+Added
+- Model saves use a unique temporary file, and temporary files older than a day are removed.
+- Tests that pin the fixed behaviour behind issues #5, #6, #33 and #34.
+
+Removed
+- The news agent path and its `NEWS_AGENT_ENABLED` setting, which imported a module this repository does not contain, and the `news` field of the brief.
+
 ## 0.4.7 (28 December 2026)
 
 Added

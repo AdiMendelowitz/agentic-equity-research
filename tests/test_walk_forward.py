@@ -115,6 +115,44 @@ class TestEmptySignalFailsFold:
         assert all(f.fold_error is not None and f.fold_error.startswith("signal generation") for f in empty.folds)
         assert all(f.fold_error is not None and f.fold_error.startswith("signal generation") for f in raised.folds)
 
+    def test_one_empty_bar_fails_only_its_own_fold_and_names_the_date(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        folds = _compute_fold_boundaries(TOTAL_MIN_BARS)
+        empty_date = _synthetic_prices(TOTAL_MIN_BARS).index[folds[2][2] + 7]
+
+        def generate(history: pd.DataFrame, signal_date: pd.Timestamp, tickers: list[str]) -> list[SimpleNamespace]:
+            return [] if signal_date == empty_date else [SimpleNamespace(action="BUY")]
+
+        wfr = self._run(monkeypatch, generate)
+        assert wfr.folds[2].fold_error == f"signal generation returned no signal at {empty_date}"
+        assert [f.fold_error for f in wfr.folds if f.fold_idx != 2] == [None] * (WFO_N_FOLDS - 1)
+        assert wfr.n_folds_completed == WFO_N_FOLDS - 1
+
+
+class TestFoldCompletionNeedsAMetric:
+    @pytest.mark.parametrize(("action", "completed", "without"), [("HOLD", 0, 5), ("BUY", 5, 0)])
+    def test_folds_are_counted_by_whether_a_sharpe_is_finite(
+        self, monkeypatch: pytest.MonkeyPatch, action: str, completed: int, without: int
+    ) -> None:
+        monkeypatch.setattr(wf, "get_price_history_raw", lambda ticker: _synthetic_prices(TOTAL_MIN_BARS))
+        monkeypatch.setattr(wf, "get_factor_loadings", lambda ticker, as_of_date: None)
+        monkeypatch.setattr(
+            "aer.simulation.signal_generator.generate",
+            lambda history, signal_date, tickers: [SimpleNamespace(action=action)],
+        )
+        wfr = run_walk_forward("SYN", date(2030, 1, 1))
+        assert [f.fold_error for f in wfr.folds] == [None] * WFO_N_FOLDS
+        assert wfr.n_folds_completed == completed
+        assert wfr.n_folds_without_metrics == without
+
+
+class TestFactorAlphaWindow:
+    @pytest.mark.parametrize("field", ["factor_alpha", "factor_alpha_significant"])
+    def test_description_states_the_in_sample_window(self, field: str) -> None:
+        description = FoldResult.model_fields[field].description
+        assert description is not None
+        assert "in-sample" in description.lower()
+        assert "end of the in-sample window" in description
+
 
 class TestResultSerialization:
     def test_fold_result_json_roundtrip(self) -> None:

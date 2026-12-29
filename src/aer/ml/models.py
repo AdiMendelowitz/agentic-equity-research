@@ -7,7 +7,8 @@ Design notes:
 - One manual TimeSeriesSplit loop over the CV block records per-fold macro F1 and the out-of-fold probabilities
   of both models. The reported Brier score is out of fold, pooled over every CV test row of the selected model.
 - The Platt calibrator is fitted on the pooled out-of-fold LightGBM probabilities (cross-fitted). The holdout
-  block is never used to fit anything; it only scores the Brier check (LightGBM, logistic, ensemble).
+  block is never used to fit anything; it only scores a logged Brier diagnostic (LightGBM raw and, when a calibrator was
+  fitted, calibrated; logistic; ensemble).
 - fit_ensemble returns a reusable FittedEnsemble (both final models refitted on the whole CV block, whether or
   not the gate passes); train_and_predict is built on top of it.
 - train_and_predict reports the blend (aer.ml.predictor) and gates on it: skip when the forward cross-fitted
@@ -20,10 +21,12 @@ import logging
 import os
 import sys
 import threading
+import time
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any, Literal, cast
+from uuid import uuid4
 
 import joblib
 import numpy as np
@@ -129,7 +132,7 @@ def _unlock_file(fileobj) -> None:
 def _atomic_save_model(ticker: str, model_path: Path, payload: object) -> bool:
     """Save model atomically using threading + per-ticker file lock. Returns True on success."""
     model_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = model_path.with_suffix(".tmp")
+    tmp_path = model_path.with_name(f"{model_path.stem}.{os.getpid()}.{uuid4().hex}.tmp")
     lock_path = model_path.with_suffix(".lock")
 
     with _MODEL_WRITE_LOCK:
@@ -166,6 +169,12 @@ def _cleanup_old_models(ticker: str) -> None:
             if file_date < cutoff:
                 path.unlink()
         except (ValueError, OSError):
+            pass
+    for path in MODEL_DIR.glob(f"{ticker}_*.tmp"):  # left by a save that was killed; a live one is seconds old
+        try:
+            if time.time() - path.stat().st_mtime > 86_400:
+                path.unlink()
+        except OSError:
             pass
 
 
@@ -261,6 +270,15 @@ def _cross_validate(
     return _CvResult(np.asarray(f1_scores), np.concatenate(oof_index), np.concatenate(oof_probs), single_class_folds)
 
 
+def require_platt_calibrator() -> None:
+    """Raise RuntimeError when a Platt fit on four points returns nothing, so no control runs uncalibrated."""
+    if _fit_platt_calibrator(np.array([0.2, 0.4, 0.6, 0.8]), np.array([0, 0, 1, 1])) is None:
+        raise RuntimeError(
+            "scikit-learn's private _SigmoidCalibration is missing or no longer fits, "
+            "so the LightGBM member cannot be Platt-calibrated"
+        )
+
+
 def _fit_platt_calibrator(probs: np.ndarray, y: np.ndarray) -> Any | None:
     """Fit a Platt sigmoid on probabilities and true labels. Returns None when degenerate or on failure."""
     if _SC is None:
@@ -283,13 +301,18 @@ def _holdout_brier(ens: FittedEnsemble, X_holdout: pd.DataFrame, y_holdout: np.n
         return None
     try:
         frame = X_holdout[list(ens.features)]
-        return {
-            "lgbm": float(brier_score_loss(y_holdout, ens.lgbm.predict_proba(frame)[:, 1])),
+        raw = ens.lgbm.predict_proba(frame)[:, 1]
+        scores = {
+            "lgbm": float(brier_score_loss(y_holdout, raw)),
             "logistic": float(brier_score_loss(y_holdout, ens.logistic.predict_proba(frame)[:, 1])),
             "ensemble": float(brier_score_loss(y_holdout, ens.predict_proba_up(X_holdout))),
         }
+        if ens.calibrator is not None:
+            calibrated = np.asarray(ens.calibrator.predict(raw), dtype=float)
+            scores["lgbm_calibrated"] = float(brier_score_loss(y_holdout, calibrated))
+        return scores
     except Exception as exc:
-        logger.warning("Holdout Brier check failed: %s", exc)
+        logger.warning("Holdout Brier diagnostic failed: %s", exc)
         return None
 
 
@@ -364,7 +387,9 @@ def fit_ensemble(
     return replace(ens, holdout_brier=_holdout_brier(ens, X_holdout, y_holdout))
 
 
-def train_and_predict(feature_df: pd.DataFrame, ticker: str) -> "MLPrediction":
+def train_and_predict(
+    feature_df: pd.DataFrame, ticker: str, *, latest_bar: pd.Timestamp | None = None
+) -> "MLPrediction":
     """Fit both models, gate the blend and return the blend's prediction for the latest bar.
 
     feature_df: output of build_feature_matrix() - may contain NaN in 'label' column
@@ -372,23 +397,34 @@ def train_and_predict(feature_df: pd.DataFrame, ticker: str) -> "MLPrediction":
     direction follows prob_up (the blend). prob_up_raw, model_used and brier_score_raw describe the member with
     the higher CV F1, as do cv_f1_macro and cv_f1_std; calibrated_prob_up is the LightGBM member;
     blend_cv_f1_mean and blend_cv_f1_std are the blend gate's.
+    latest_bar: date of the newest price bar. When the last row of feature_df has another date, the newest bar was
+    dropped for a missing feature and the prediction is skipped before any fit.
     """
     from aer.ml import predictor  # local import - predictor builds on this module
 
     available_features = [c for c in FEATURE_COLS if c in feature_df.columns]
     n_labelled = len(feature_df.dropna(subset=["label"]))
+    skipped = MLPrediction(
+        ticker=ticker,
+        prediction_skipped=True,
+        model_used="none",
+        trained_on_bars=n_labelled,
+        n_features=len(available_features),
+        predictor_version=PREDICTOR_VERSION,
+    )
+    if latest_bar is not None and feature_df.index[-1] != latest_bar:
+        logger.warning(
+            "%s: the latest bar %s has missing features (newest usable row %s): skipping ML prediction",
+            ticker,
+            latest_bar.date(),
+            feature_df.index[-1].date(),
+        )
+        return skipped
 
     ens = fit_ensemble(feature_df)
     if ens is None:
         logger.warning("%s: only %d labeled rows — skipping ML prediction", ticker, n_labelled)
-        return MLPrediction(
-            ticker=ticker,
-            prediction_skipped=True,
-            model_used="none",
-            trained_on_bars=n_labelled,
-            n_features=len(available_features),
-            predictor_version=PREDICTOR_VERSION,
-        )
+        return skipped
 
     gate = predictor.blend_gate(*predictor.cv_block(feature_df))
     common: dict[str, Any] = {
@@ -433,17 +469,21 @@ def train_and_predict(feature_df: pd.DataFrame, ticker: str) -> "MLPrediction":
         brier_lgbm = ens.holdout_brier["lgbm"]
         brier_logistic = ens.holdout_brier["logistic"]
         brier_ensemble = ens.holdout_brier["ensemble"]
-        brier_check_passed = brier_ensemble < min(brier_lgbm, brier_logistic)
+        brier_calibrated = ens.holdout_brier.get("lgbm_calibrated")
+        brier_member = brier_lgbm if brier_calibrated is None else brier_calibrated
+        ensemble_lowest = brier_ensemble < min(brier_member, brier_logistic)
         logger.info(
-            "Brier check | %s | brier_lgbm=%.4f brier_logistic=%.4f brier_ensemble=%.4f passed=%s",
+            "Brier diagnostic, gates nothing | %s | brier_lgbm=%.4f brier_lgbm_calibrated=%s brier_logistic=%.4f brier_ensemble=%.4f "
+            "ensemble_lowest=%s",
             ticker,
             brier_lgbm,
+            "none" if brier_calibrated is None else f"{brier_calibrated:.4f}",
             brier_logistic,
             brier_ensemble,
-            brier_check_passed,
+            ensemble_lowest,
         )
     else:
-        logger.warning("Brier check unavailable for %s", ticker)
+        logger.warning("Brier diagnostic unavailable for %s", ticker)
 
     blend.save(MODEL_DIR / f"{ticker}_{date.today().isoformat()}.joblib")
     _cleanup_old_models(ticker)

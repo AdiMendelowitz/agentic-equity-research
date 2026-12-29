@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
-from aer.utils import llm_client, llm_providers, usage_meter
+from aer.utils import llm_client, llm_providers, ollama_client, usage_meter
 from aer.utils.constants import (
     GROQ_FREE_REQUESTS_PER_DAY,
     GROQ_FREE_TOKENS_PER_DAY,
@@ -54,6 +55,7 @@ def test_record_aggregates_per_provider_and_model():
         "cache_read": 0,
         "cache_write": 0,
         "calls_without_usage": 0,
+        "calls_failed": 0,
     }
     assert rows[("anthropic", "haiku")]["cache_read"] == 5
 
@@ -61,7 +63,7 @@ def test_record_aggregates_per_provider_and_model():
 def test_a_call_without_usage_is_counted_not_guessed():
     usage_meter.record_openai_usage("nvidia_nim", "m", _openai_response("x"))
     (row,) = usage_meter.snapshot()
-    assert (row["calls"], row["in_tokens"], row["calls_without_usage"]) == (1, 0, 1)
+    assert (row["calls"], row["in_tokens"], row["calls_without_usage"], row["calls_failed"]) == (1, 0, 1, 0)
 
 
 def test_last_usage_is_per_thread():
@@ -145,3 +147,102 @@ def test_a_non_integer_usage_field_is_treated_as_missing():
     )
     (row,) = usage_meter.snapshot()
     assert (row["in_tokens"], row["calls_without_usage"]) == (0, 1)
+
+
+def _call_stubbed_ollama(monkeypatch, native: bool, in_tokens: int | None, out_tokens: int | None) -> None:
+    monkeypatch.setattr(ollama_client, "is_ollama_available", lambda: True)
+    if native:
+        module = MagicMock()
+        module.chat.return_value = SimpleNamespace(
+            message=SimpleNamespace(content="{}"), prompt_eval_count=in_tokens, eval_count=out_tokens
+        )
+        monkeypatch.setitem(sys.modules, "ollama", module)
+        ollama_client.ollama_call("u", model="local", json_schema={"type": "object"})
+    else:
+        client = MagicMock()
+        client.chat.completions.create.return_value = _openai_response("ok", in_tokens, out_tokens)
+        monkeypatch.setattr(ollama_client, "OpenAI", lambda **kwargs: client)
+        ollama_client.ollama_call("u", model="local")
+
+
+@pytest.mark.parametrize("native", [False, True])
+@pytest.mark.parametrize(
+    "in_tokens, out_tokens, expected",
+    [(30, 4, (1, 30, 4, 0)), (None, None, (1, 0, 0, 1))],
+)
+def test_every_ollama_call_is_metered(monkeypatch, native, in_tokens, out_tokens, expected):
+    _call_stubbed_ollama(monkeypatch, native, in_tokens, out_tokens)
+    (row,) = usage_meter.snapshot()
+    assert (row["provider"], row["model"]) == ("ollama", "local")
+    assert (row["calls"], row["in_tokens"], row["out_tokens"], row["calls_without_usage"]) == expected
+
+
+def _failing_client(error: Exception) -> MagicMock:
+    client = MagicMock()
+    client.chat.completions.create.side_effect = error
+    client.messages.create.side_effect = error
+    return client
+
+
+def _assert_one_call_without_usage(provider: str) -> None:
+    (row,) = usage_meter.snapshot()
+    assert (row["provider"], row["calls"], row["calls_without_usage"], row["calls_failed"]) == (provider, 1, 1, 1)
+
+
+@pytest.mark.parametrize(
+    "getter, fn, provider, extra",
+    [
+        ("_get_openrouter_client", "call_openrouter", "openrouter", {"json_mode": False}),
+        ("_get_nim_client", "call_nvidia_nim", "nvidia_nim", {}),
+        ("_get_groq_client", "call_groq", "groq", {"json_mode": False}),
+    ],
+)
+def test_a_free_provider_request_that_raises_is_counted(monkeypatch, getter, fn, provider, extra):
+    error = TimeoutError("request timed out")
+    client = _failing_client(error)
+    monkeypatch.setattr(llm_providers, getter, lambda: client)
+    with pytest.raises(TimeoutError) as caught:
+        getattr(llm_providers, fn)("m", "s", "u", max_tokens=5, timeout=1.0, **extra)
+    assert caught.value is error
+    _assert_one_call_without_usage(provider)
+
+
+@pytest.mark.parametrize(
+    "errors",
+    [[ConnectionError("down")], [TypeError("unexpected argument 'temperature'"), ConnectionError("down")]],
+)
+def test_an_anthropic_request_that_raises_is_counted_once(monkeypatch, errors):
+    client = _failing_client(errors[-1])
+    client.messages.create.side_effect = errors
+    monkeypatch.setattr(llm_client, "_get_anthropic_client", lambda: client)
+    with pytest.raises(ConnectionError):
+        llm_client._call_anthropic_fallback(
+            model="m", system_prompt="s", user_message="u", max_tokens=10, temperature=0.5
+        )
+    _assert_one_call_without_usage("anthropic")
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_an_ollama_request_that_raises_is_counted(monkeypatch, native):
+    error = ConnectionError("down")
+    monkeypatch.setattr(ollama_client, "is_ollama_available", lambda: True)
+    client = _failing_client(error)
+    monkeypatch.setattr(ollama_client, "OpenAI", lambda **kwargs: client)
+    module = MagicMock()
+    module.chat.side_effect = error
+    monkeypatch.setitem(sys.modules, "ollama", module)
+    with pytest.raises(ConnectionError):
+        ollama_client.ollama_call("u", model="local", json_schema={"type": "object"} if native else None)
+    _assert_one_call_without_usage("ollama")
+
+
+def test_a_successful_anthropic_request_is_counted_once_after_the_temperature_retry(monkeypatch):
+    response = SimpleNamespace(
+        content=[SimpleNamespace(text="ok")], usage=SimpleNamespace(input_tokens=9, output_tokens=2)
+    )
+    client = MagicMock()
+    client.messages.create.side_effect = [TypeError("unexpected argument 'temperature'"), response]
+    monkeypatch.setattr(llm_client, "_get_anthropic_client", lambda: client)
+    llm_client._call_anthropic_fallback(model="m", system_prompt="s", user_message="u", max_tokens=10, temperature=0.5)
+    (row,) = usage_meter.snapshot()
+    assert (row["calls"], row["in_tokens"], row["calls_without_usage"]) == (1, 9, 0)

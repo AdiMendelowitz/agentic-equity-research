@@ -304,4 +304,4 @@ def test_brier_score_logged(caplog):
         _with_fixed_blend_gate([0.55, 0.56, 0.54, 0.57, 0.55]),
     ):
         train_and_predict(feature_df, "AAPL")
-    assert any("Brier check |" in record.message for record in caplog.records)
+    assert any("Brier diagnostic, gates nothing |" in record.message for record in caplog.records)

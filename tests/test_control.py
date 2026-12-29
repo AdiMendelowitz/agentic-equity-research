@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 
 import pytest
@@ -146,3 +147,31 @@ def test_run_cell_end_to_end_stays_inside_tmp_path(tmp_path: Path) -> None:
     )
     assert ml_models.MODEL_DIR == model_dir_before
     assert snapshot() == before
+
+
+@pytest.mark.parametrize("script", ["run_control", "run_control_v3"])
+def test_control_scripts_stop_before_any_cell_without_the_sigmoid_class(
+    script: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert ml_models._SC is not None
+    spec = importlib.util.spec_from_file_location(f"{script}_script", ROOT / "docs" / "report" / f"{script}.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    cells: list[object] = []
+    monkeypatch.setattr(module, "run_cell" if script == "run_control" else "run_cell_v3", lambda *a: cells.append(a))
+    monkeypatch.setattr(ml_models, "_SC", None)
+    with pytest.raises(RuntimeError, match="_SigmoidCalibration"):
+        module.main(["--one-cell"])
+    assert cells == []
+
+
+def test_the_calibrator_check_also_catches_a_class_that_no_longer_fits(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Changed:
+        def fit(self, probs: object, y: object) -> None:
+            raise TypeError("fit() signature changed")
+
+    ml_models.require_platt_calibrator()
+    monkeypatch.setattr(ml_models, "_SC", Changed)
+    with pytest.raises(RuntimeError, match="no longer fits"):
+        ml_models.require_platt_calibrator()

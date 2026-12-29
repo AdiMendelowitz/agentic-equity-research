@@ -107,7 +107,8 @@ def record_opinion(opinion: OpinionRecord) -> bool:
     Insert opinion into SQLite opinions table.
 
     Args:
-    opinion: OpinionRecord with all fields populated (forward_return_5d initially NULL)
+    opinion: OpinionRecord. forward_return_5d is always stored as NULL, whatever the record holds;
+        populate_forward_returns fills it once the outcome is known.
 
     Returns:
     bool: True if inserted, False if UNIQUE constraint skipped (already exists)
@@ -176,7 +177,7 @@ def record_opinion(opinion: OpinionRecord) -> bool:
                 opinion.conviction,
                 drivers_json,
                 logged_at_ts,
-                opinion.forward_return_5d,
+                None,
             ),
         )
         conn.commit()

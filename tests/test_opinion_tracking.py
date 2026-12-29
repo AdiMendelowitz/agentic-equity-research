@@ -197,6 +197,20 @@ class TestCRUDOperations:
         result = record_opinion(op)
         assert result is False
 
+    def test_record_opinion_stores_null_forward_return(self):
+        """A record that already carries a forward return is stored with NULL."""
+        op = OpinionRecord(
+            ticker="AAPL",
+            agent_name="fundamental",
+            opinion_date=date(2026, 6, 19),
+            signal="BUY",
+            confidence=0.80,
+            conviction=0.85,
+            forward_return_5d=0.02,
+        )
+        assert record_opinion(op) is True
+        assert [stored.forward_return_5d for stored in get_opinions(ticker="AAPL")] == [None]
+
     def test_get_opinions_filter_by_ticker(self):
         """get_opinions(ticker='MSFT') returns only MSFT opinions."""
         import uuid

@@ -15,7 +15,7 @@ Labels look five bars ahead, so neighbouring rows share information. A random sp
 
 ## Decision
 
-`src/aer/ml/models.py` fits LightGBM and logistic regression. Labelled rows are ordered in time as a cross-validation block, 10 dropped purge rows, and a holdout block of the last 15%. Five time-series folds use a purge gap of 10 bars and a test size of 55 bars. LightGBM is selected only when its mean cross-validation F1 is strictly higher; otherwise logistic regression is. A Platt calibrator is fitted on the pooled out-of-fold LightGBM probabilities. The holdout block scores a Brier diagnostic and never enters a fit. The gate abstains when the selected model's mean F1 is below 0.52 or its standard deviation exceeds 0.15, and fewer than 400 training bars return no fit.
+`src/aer/ml/models.py` fits LightGBM and logistic regression. Labelled rows are ordered in time as a cross-validation block, 10 dropped purge rows, and a holdout block of the last 15%. Five time-series folds use a purge gap of 10 bars and a test size of 55 bars. LightGBM is selected only when its mean cross-validation F1 is strictly higher; otherwise logistic regression is. A Platt calibrator is fitted on the pooled out-of-fold LightGBM probabilities. The holdout block scores a Brier diagnostic and never enters a fit. The gate abstains when the selected model's mean F1 is below 0.52 or its standard deviation exceeds 0.15, and fewer than 400 training bars return no fit. That standard deviation uses the population formula (NumPy's default, `ddof=0`), so over five folds the 0.15 limit equals 0.15 × √(5/4) = 0.168 on the sample scale.
 
 ## Alternatives considered
 

@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from aer.demo import prereg_v3  # noqa: E402
 from aer.demo.control_v3 import CellV3, analyse, run_cell_v3, write_csv_v3  # noqa: E402
+from aer.ml.models import require_platt_calibrator  # noqa: E402
 
 CSV_PATH = ROOT / "docs" / "data" / "detection_curve_v3.csv"
 
@@ -81,6 +82,7 @@ def main(argv: list[str] | None = None) -> int:
         help="run only signal 0.6 and the first seed and print its timing; allowed before N_SEEDS is set",
     )
     args = parser.parse_args(argv)
+    require_platt_calibrator()
     if args.one_cell:
         pairs = [(0.6, prereg_v3.SEED_OFFSET)]
     else:

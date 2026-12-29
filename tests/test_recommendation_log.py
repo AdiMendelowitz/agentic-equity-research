@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +23,7 @@ def _base_record(**overrides: Any) -> dict[str, Any]:
         "rec_id": str(uuid.uuid4()),
         "agent_id": "test_agent",
         "ts_rec": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
-        "ts_eval_open": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "ts_eval_open": (datetime.now(UTC) + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
         "ticker": "AAPL",
         "signal": "BUY",
         "horizons": [1, 5],
@@ -53,6 +53,19 @@ def test_write_rejects_naive_timestamp(monkeypatch: pytest.MonkeyPatch, tmp_path
     record = _base_record(ts_rec="2026-05-17T10:00:00")  # naive — no UTC marker
     with pytest.raises(ValueError, match="ts_rec must be UTC ISO8601"):
         rec_log_module.write_recommendation(record)
+
+
+@pytest.mark.parametrize("ts_rec", ["2026-05-18T13:30:00Z", "2026-05-18T13:30:01+00:00"])
+def test_write_rejects_record_time_not_before_eval_open(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, ts_rec: str
+) -> None:
+    """ts_rec equal to or after ts_eval_open must raise ValueError and write nothing."""
+    agents_dir = _patch_agents_root(monkeypatch, tmp_path)
+    monkeypatch.setattr(rec_log_module, "sync_recommendation", lambda record: None)
+    record = _base_record(ts_rec=ts_rec, ts_eval_open="2026-05-18T13:30:00+00:00", reasoning_full_text="Text.")
+    with pytest.raises(ValueError, match="ts_rec must be earlier than ts_eval_open"):
+        rec_log_module.write_recommendation(record)
+    assert list(agents_dir.iterdir()) == []
 
 
 def test_write_rejects_long_summary(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

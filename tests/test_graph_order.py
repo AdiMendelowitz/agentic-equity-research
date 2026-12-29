@@ -9,8 +9,9 @@ from unittest.mock import MagicMock, patch
 
 from aer.data.cache import Cache
 from aer.models import InvestmentBrief, MLPrediction
+from aer.utils.cache import _DomainCache
 
-AGENT_NODES = {"fundamental", "technical", "macro", "sentiment", "positioning", "news"}
+AGENT_NODES = {"fundamental", "technical", "macro", "sentiment", "positioning"}
 LLM_NODES = AGENT_NODES | {"synthesize"}
 
 
@@ -58,10 +59,12 @@ def test_running_the_ml_node_changes_only_the_ml_prediction(tmp_path) -> None:
         ticker="AAPL", direction="DOWN", prob_up=0.2, prob_up_raw=0.25, cv_f1_macro=0.6, model_used="logistic",
         trained_on_bars=400, predictor_version="blend-v1",
     )  # fmt: skip
+    cache = _DomainCache(Cache(db_path=str(tmp_path / "ml.db")), 60, "agent")
     with (
         patch("aer.ml.models.train_and_predict", return_value=down),
+        patch("aer.graph.get_price_history_raw", return_value=MagicMock()),
         patch("aer.ml.features.build_feature_matrix", return_value=MagicMock()),
-        patch("aer.graph.agent_cache", return_value=Cache(db_path=str(tmp_path / "ml.db"))),
+        patch("aer.graph.agent_cache", return_value=cache),
     ):
         out = _run_ml_prediction(state)["brief"]
     assert out.ml_prediction is not None and out.ml_prediction.direction == "DOWN"

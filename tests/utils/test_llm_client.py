@@ -267,7 +267,7 @@ def test_anthropic_fallback_applies_cache_control_on_long_prompt():
 
 def test_anthropic_fallback_no_cache_control_on_short_prompt():
     mock_text_block = MagicMock()
-    mock_text_block.text = "ok"
+    mock_text_block.text = '{"ok": true}'
 
     mock_resp = MagicMock()
     mock_resp.content = [mock_text_block]
@@ -355,3 +355,32 @@ def test_anthropic_fallback_strips_json_fences_when_json_mode(monkeypatch):
     import json
 
     assert json.loads(result.content) == {"position": "LONG"}
+
+
+def _complete_with_anthropic_reply(text: str) -> LLMResponse:
+    block = MagicMock()
+    block.text = text
+    reply = MagicMock()
+    reply.content = [block]
+    reply.usage.input_tokens = 10
+    reply.usage.output_tokens = 5
+    with (
+        patch("aer.utils.llm_client._attempt_provider", return_value=None),
+        patch("aer.utils.llm_client._get_anthropic_client") as mock_client,
+    ):
+        mock_client.return_value.messages.create.return_value = reply
+        return complete("sys", "user", tier="SYNTHESIS", json_mode=True)
+
+
+@pytest.mark.parametrize("text", ['{"a": ', "Here is the answer.", "{}", '{" ": 1}', "```json\n```"])
+def test_complete_reports_an_unusable_anthropic_json_reply(text):
+    from aer.utils.llm_client import UnusableReplyError
+
+    with pytest.raises(RuntimeError, match="All providers failed") as caught:
+        _complete_with_anthropic_reply(text)
+    assert isinstance(caught.value.__cause__, UnusableReplyError)
+
+
+def test_anthropic_json_reply_drops_trailing_prose():
+    result = _complete_with_anthropic_reply('  {"a": 1}\nThat is my answer.')
+    assert result.content == '{"a": 1}'

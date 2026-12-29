@@ -29,7 +29,6 @@ NODE_FUNCTIONS: dict[str, str] = {
     "_run_macro": "macro",
     "_run_sentiment": "sentiment",
     "_run_positioning": "positioning",
-    "_run_news": "news",
     "_synthesize": "synthesize",
     "_run_backtesting": "backtesting",
     "_run_options_strategy": "options_strategy",

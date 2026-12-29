@@ -50,7 +50,8 @@ def _assert_utc(ts: str, field: str) -> None:
 def write_recommendation(record: dict[str, Any]) -> None:
     """Validate and append one recommendation record to the agent's JSONL log.
 
-    Raises ValueError for any schema violation. Acquires a file lock before writing.
+    Raises ValueError for any schema violation, including ts_rec not earlier than ts_eval_open, before anything is
+    written. Acquires a file lock before writing.
     """
     # Schema version
     if record.get("schema_version") != SCHEMA_VERSION:
@@ -64,6 +65,13 @@ def write_recommendation(record: dict[str, Any]) -> None:
     # UTC enforcement
     _assert_utc(record["ts_rec"], "ts_rec")
     _assert_utc(record["ts_eval_open"], "ts_eval_open")
+    ts_rec, ts_eval_open = (
+        _datetime.fromisoformat(record[field].replace("Z", "+00:00")) for field in ("ts_rec", "ts_eval_open")
+    )
+    if ts_rec >= ts_eval_open:
+        raise ValueError(
+            f"ts_rec must be earlier than ts_eval_open (got {record['ts_rec']!r} and {record['ts_eval_open']!r})"
+        )
 
     # reasoning_summary length
     summary = record.get("reasoning_summary", "")

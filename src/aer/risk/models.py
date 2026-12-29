@@ -105,7 +105,9 @@ class FactorLoadings(BaseModel):
 class FoldResult(BaseModel):
     """Results for a single walk-forward optimization fold.
 
-    Holds in-sample parameters and out-of-sample performance for one fold.
+    Holds in-sample parameters and out-of-sample performance for one fold. factor_alpha and
+    factor_alpha_significant are the exception: they are an in-sample diagnostic, from factor loadings as of the
+    end of the in-sample window, and do not measure the out-of-sample window.
     All metric fields (oos_sharpe_long, oos_sharpe_ls, oos_drawdown, factor_alpha)
     are None if:
     - The parent WalkForwardResult has insufficient_history=True (run-level), OR
@@ -126,8 +128,20 @@ class FoldResult(BaseModel):
         None, description="Sharpe ratio on OOS long-short signal returns (assumes zero transaction costs)"
     )
     oos_drawdown: float | None = Field(None, description="Max drawdown on OOS returns (empyrical.max_drawdown)")
-    factor_alpha: float | None = Field(None, description="Fama-French 5-factor Jensen's alpha, annualized")
-    factor_alpha_significant: bool = Field(False, description="True if factor_alpha p-value < 0.05")
+    factor_alpha: float | None = Field(
+        None,
+        description=(
+            "In-sample diagnostic: annualised Fama-French 5-factor Jensen's alpha from factor loadings as of the end "
+            "of the in-sample window"
+        ),
+    )
+    factor_alpha_significant: bool = Field(
+        False,
+        description=(
+            "In-sample diagnostic: True if the p-value of factor_alpha, from factor loadings as of the end of the "
+            "in-sample window, is below 0.05"
+        ),
+    )
     fold_error: str | None = Field(None, description="Exception message if this fold failed; None if success")
 
     model_config = ConfigDict(frozen=True)
@@ -140,6 +154,9 @@ class WalkForwardResult(BaseModel):
     all metric fields in all folds are None, and the fold list is populated
     with fold geometry but no performance data (fold_error is set).
 
+    A fold without an error is counted either in n_folds_completed or, when neither out-of-sample Sharpe ratio is
+    finite, in n_folds_without_metrics.
+
     version field allows traceability of schema changes; bumped when fold fields change.
     """
 
@@ -151,7 +168,12 @@ class WalkForwardResult(BaseModel):
     std_oos_sharpe_long: float | None = Field(None, description="Std OOS Sharpe (long-only) across folds")
     std_oos_sharpe_ls: float | None = Field(None, description="Std OOS Sharpe (long-short) across folds")
     mean_oos_drawdown: float | None = Field(None, description="Mean max drawdown across folds")
-    n_folds_completed: int = Field(0, ge=0, le=5, description="Number of folds that completed without error")
+    n_folds_completed: int = Field(
+        0, ge=0, le=5, description="Number of folds without error that have at least one finite OOS Sharpe ratio"
+    )
+    n_folds_without_metrics: int = Field(
+        0, ge=0, le=5, description="Number of folds without error that have no finite OOS Sharpe ratio"
+    )
     n_folds_with_factor_alpha: int = Field(0, ge=0, le=5, description="Number of folds where factor_alpha is not None")
     insufficient_history: bool = Field(False, description="True if history < 577 bars (TOTAL_MIN_BARS)")
     version: str = Field("1.0", description="Schema version for backward compatibility")

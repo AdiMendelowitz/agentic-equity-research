@@ -424,7 +424,6 @@ class InvestmentBrief(BaseModel):
     sentiment: AgentOutput | None = None
     macro: AgentOutput | None = None
     positioning: AgentOutput | None = None
-    news: AgentOutput | None = None
     insider: InsiderBuyingOutput | None = None
 
     risks: list[str] = Field(default_factory=list)

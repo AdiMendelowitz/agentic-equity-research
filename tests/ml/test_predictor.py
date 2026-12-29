@@ -16,8 +16,9 @@ import aer.ml.predictor as predictor_module
 from aer.demo.generate import synthetic_series
 from aer.ml.constants import PREDICTOR_VERSION
 from aer.ml.features import build_feature_matrix
-from aer.ml.models import FittedEnsemble, fit_ensemble
+from aer.ml.models import FittedEnsemble, fit_ensemble, train_and_predict
 from aer.ml.predictor import BlendGate, Predictor, blend_gate, cv_block, cv_folds, out_of_fold_scores
+from aer.ml.targets import ML_LABEL
 from aer.models import InvestmentBrief, MLPrediction
 
 PASSED = BlendGate((0.6, 0.6, 0.6, 0.6, 0.6))
@@ -94,6 +95,7 @@ def test_saved_predictor_replays_prob_up_and_direction(matrix, tmp_path) -> None
     np.testing.assert_allclose(loaded_probs, probs, rtol=0, atol=1e-12)
     assert loaded_directions == directions
     assert loaded.version == PREDICTOR_VERSION
+    assert vars(loaded)["target"] == ML_LABEL
     assert loaded.threshold == 0.5
     assert loaded.ensemble.trained_on_bars == ens.trained_on_bars
 
@@ -101,6 +103,21 @@ def test_saved_predictor_replays_prob_up_and_direction(matrix, tmp_path) -> None
 def test_load_rejects_another_version(tmp_path) -> None:
     Predictor(_stub_ensemble(0.4, 0.8), PASSED, version="blend-v0").save(tmp_path / "SYN_2026-01-01.joblib")
     with pytest.raises(ValueError, match="blend-v0"):
+        Predictor.load(tmp_path / "SYN_2026-01-01.joblib")
+
+
+def test_load_rejects_another_target(tmp_path) -> None:
+    other = replace(ML_LABEL, name="another_target")
+    Predictor(_stub_ensemble(0.4, 0.8), PASSED, target=other).save(tmp_path / "SYN_2026-01-01.joblib")
+    with pytest.raises(ValueError, match="another_target"):
+        Predictor.load(tmp_path / "SYN_2026-01-01.joblib")
+
+
+def test_load_rejects_an_artefact_with_no_stored_target(tmp_path) -> None:
+    predictor = Predictor(_stub_ensemble(0.4, 0.8), PASSED)
+    vars(predictor).pop("target")
+    predictor.save(tmp_path / "SYN_2026-01-01.joblib")
+    with pytest.raises(ValueError, match="no target"):
         Predictor.load(tmp_path / "SYN_2026-01-01.joblib")
 
 
@@ -160,6 +177,7 @@ def test_blend_gate_rarely_passes_on_shuffled_labels() -> None:
 def test_live_path_stores_the_blend_not_a_member(tmp_path) -> None:
     from aer.data.cache import Cache
     from aer.graph import _run_ml_prediction
+    from aer.utils.cache import _DomainCache
 
     brief = InvestmentBrief(ticker="SYN", company_name="Synthetic", recommendation="BUY", conviction=0.7)
     frame = pd.DataFrame({"a": np.zeros(3), "label": [0.0, 1.0, np.nan]})
@@ -172,8 +190,11 @@ def test_live_path_stores_the_blend_not_a_member(tmp_path) -> None:
         patch("aer.ml.predictor.cv_block", return_value=(MagicMock(), MagicMock())),
         patch("aer.ml.predictor.blend_gate", return_value=PASSED),
         patch("aer.ml.features.build_feature_matrix", return_value=frame),
+        patch("aer.graph.get_price_history_raw", return_value=frame),
         patch("aer.ml.models.MODEL_DIR", tmp_path),
-        patch("aer.graph.agent_cache", return_value=Cache(db_path=str(tmp_path / "cache.db"))),
+        patch(
+            "aer.graph.agent_cache", return_value=_DomainCache(Cache(db_path=str(tmp_path / "cache.db")), 60, "agent")
+        ),
     ):
         ml = _run_ml_prediction({"brief": brief})["brief"].ml_prediction
     assert ml is not None
@@ -206,6 +227,7 @@ def test_cache_entry_is_reused_only_for_the_current_predictor(
     with (
         patch("aer.ml.models.train_and_predict", return_value=fresh),
         patch("aer.ml.features.build_feature_matrix", return_value=MagicMock()),
+        patch("aer.graph.get_price_history_raw", return_value=MagicMock()),
         patch("aer.graph.agent_cache", return_value=cache),
     ):
         ml = _run_ml_prediction({"brief": brief})["brief"].ml_prediction
@@ -218,3 +240,47 @@ def test_blend_gate_applies_both_thresholds() -> None:
     assert not BlendGate((0.3, 0.7, 0.2, 0.8, 0.1)).passed
     assert not BlendGate((0.5, 0.5, 0.5, 0.5, 0.5)).passed
     assert replace(PASSED, fold_f1=(0.52,) * 5).passed
+
+
+def test_a_latest_bar_with_a_missing_feature_is_skipped_before_any_fit(monkeypatch) -> None:
+    prices = synthetic_series("SYN", 700, 7, 0.6).prices.copy()
+    prices.loc[prices.index[-1], "Volume"] = np.nan
+    stale = build_feature_matrix("SYN", prices=prices)
+    assert stale.index[-1] == prices.index[-2]
+    fits: list[pd.DataFrame] = []
+    monkeypatch.setattr("aer.ml.models.fit_ensemble", lambda frame, **kwargs: fits.append(frame))
+    ml = train_and_predict(stale, "SYN", latest_bar=prices.index[-1])
+    assert ml.prediction_skipped is True
+    assert (ml.model_used, ml.prob_up, ml.direction) == ("none", None, None)
+    assert ml.predictor_version == PREDICTOR_VERSION
+    assert fits == []
+
+
+def test_a_complete_latest_bar_predicts_as_without_the_date_check(matrix, monkeypatch) -> None:
+    monkeypatch.setattr("aer.ml.predictor.blend_gate", lambda *a, **k: PASSED)
+    checked = train_and_predict(matrix, "SYN", latest_bar=matrix.index[-1])
+    unchecked = train_and_predict(matrix, "SYN")
+    assert checked.prediction_skipped is False
+    assert checked.prob_up == pytest.approx(unchecked.prob_up, abs=1e-12)
+
+
+def test_live_path_passes_the_date_of_the_newest_price_bar(tmp_path) -> None:
+    from aer.data.cache import Cache
+    from aer.graph import _run_ml_prediction
+    from aer.utils.cache import _DomainCache
+
+    prices = synthetic_series("SYN", 700, 7, 0.6).prices
+    brief = InvestmentBrief(ticker="SYN", company_name="Synthetic", recommendation="BUY", conviction=0.7)
+    fresh = MLPrediction(ticker="SYN", prediction_skipped=True, predictor_version=PREDICTOR_VERSION)
+    with (
+        patch("aer.graph.get_price_history_raw", return_value=prices) as fetch,
+        patch("aer.ml.features.build_feature_matrix", return_value=MagicMock()) as build,
+        patch("aer.ml.models.train_and_predict", return_value=fresh) as train,
+        patch(
+            "aer.graph.agent_cache", return_value=_DomainCache(Cache(db_path=str(tmp_path / "cache.db")), 60, "agent")
+        ),
+    ):
+        _run_ml_prediction({"brief": brief})
+    fetch.assert_called_once_with("SYN", period="3y")
+    assert build.call_args.kwargs["prices"] is prices
+    assert train.call_args.kwargs["latest_bar"] == prices.index[-1]

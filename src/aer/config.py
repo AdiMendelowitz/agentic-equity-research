@@ -37,7 +37,6 @@ class Settings(BaseSettings):
     port: Annotated[int, Field(ge=1, le=65535)] = 8501
 
     # Feature flags
-    news_agent_enabled: bool = False
     lseg_enabled: bool = False
     # Alt-data agents (backfill) - default OFF until a precision baseline + eval exist.
     agent_enabled_instagram: bool = False

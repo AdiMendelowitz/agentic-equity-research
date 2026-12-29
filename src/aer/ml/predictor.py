@@ -24,6 +24,7 @@ from aer.ml.constants import (
     PREDICTOR_VERSION,
     PURGE_GAP_BARS,
 )
+from aer.ml.targets import ML_LABEL, Target
 
 Folds = list[tuple[np.ndarray, np.ndarray]]
 # Per fold: the LightGBM and logistic up probabilities on that fold's test rows.
@@ -117,6 +118,7 @@ class Predictor:
     gate: BlendGate
     threshold: float = DECISION_THRESHOLD
     version: str = PREDICTOR_VERSION
+    target: Target = ML_LABEL
 
     def predict(self, X: pd.DataFrame) -> tuple[np.ndarray, list[Literal["UP", "DOWN"]]]:
         probs = self.ensemble.predict_proba_up(X)
@@ -132,4 +134,9 @@ class Predictor:
         if not isinstance(loaded, Predictor) or loaded.version != PREDICTOR_VERSION:
             found = getattr(loaded, "version", type(loaded).__name__)
             raise ValueError(f"{path} holds {found}, expected a {PREDICTOR_VERSION} predictor")
+        # read the instance: an artefact with no stored target would otherwise show the class default
+        target = vars(loaded).get("target")
+        if target != ML_LABEL:
+            found = "no target" if target is None else f"target {target}"
+            raise ValueError(f"{path} holds {found}, expected {ML_LABEL.name}")
         return loaded

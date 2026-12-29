@@ -374,41 +374,44 @@ def compute_rolling_metrics(min_n: int = MIN_OOS_FOR_MEANINGFUL_ACCURACY) -> dic
     return result
 
 
-def should_trigger_review() -> dict[str, bool]:
-    """Return trigger flags. All False until BASELINE_WINDOW_WEEKS of data per ticker.
+def should_trigger_review() -> dict[str, bool | None]:
+    """Return trigger flags. None means not evaluable, never checked and clear.
+
+    Every flag is None while there are no resolved rows, or any ticker has fewer than
+    MIN_OOS_FOR_MEANINGFUL_ACCURACY resolved rows or less than BASELINE_WINDOW_WEEKS of data.
 
     Note: agent_underperforming is intentionally excluded - synth_correct evaluates
     a weeks-to-months thesis against a 5-day window (horizon mismatch).
     Use it only as an observability signal, not a replacement trigger.
 
-    ml_drift_detected is a fixed accuracy floor (0.5 minus DRIFT_STD_MULTIPLIER times 0.1), not a comparison
-    with an estimated baseline; BASELINE_WINDOW_WEEKS only sets the row count before any flag can fire.
+    ml_accuracy_below_floor is a level, not a change test: it is set when any ticker's ML accuracy is below the
+    fixed floor of 0.5 minus DRIFT_STD_MULTIPLIER times 0.1, and no estimated baseline is compared.
     """
     metrics = compute_rolling_metrics(min_n=MIN_OOS_FOR_MEANINGFUL_ACCURACY)
 
-    baseline_false: dict[str, bool] = {
-        "insufficient_data": False,
-        "ml_drift_detected": False,
-        "both_degraded": False,
+    not_evaluable: dict[str, bool | None] = {
+        "insufficient_data": None,
+        "ml_accuracy_below_floor": None,
+        "ml_below_floor_and_insufficient_data": None,
     }
 
     if metrics is None:
-        return baseline_false
+        return not_evaluable
 
-    # Suppress all flags until BASELINE_WINDOW_WEEKS of data per ticker
+    # No flag is evaluated until BASELINE_WINDOW_WEEKS of data per ticker
     min_n_for_baseline = int(BASELINE_WINDOW_WEEKS * 5)  # ~5 trading days per week
     if any(v["n"] < min_n_for_baseline for v in metrics.values()):
-        return baseline_false
+        return not_evaluable
 
     insufficient_data = any(not v["ready_for_decisions"] for v in metrics.values())
-    ml_drift = False
+    ml_below_floor = False
     for ticker_metrics in metrics.values():
         acc = ticker_metrics.get("ml_accuracy")
         if acc is not None and acc < 0.5 - DRIFT_STD_MULTIPLIER * 0.1:
-            ml_drift = True
+            ml_below_floor = True
 
     return {
         "insufficient_data": insufficient_data,
-        "ml_drift_detected": ml_drift,
-        "both_degraded": ml_drift and insufficient_data,
+        "ml_accuracy_below_floor": ml_below_floor,
+        "ml_below_floor_and_insufficient_data": ml_below_floor and insufficient_data,
     }

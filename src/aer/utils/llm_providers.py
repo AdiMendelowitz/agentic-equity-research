@@ -121,7 +121,8 @@ def call_openrouter(
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
 
-    response = client.chat.completions.create(**kwargs)
+    with usage_meter.count_failed_request("openrouter", model):
+        response = client.chat.completions.create(**kwargs)
     usage_meter.record_openai_usage("openrouter", model, response)
     choices = response.choices
     if not choices:
@@ -161,7 +162,8 @@ def call_nvidia_nim(
     if reasoning == "low":
         # NIM API reference (nemotron-3-super): thinking is on by default; low_effort shortens the trace
         kwargs["extra_body"] = {"chat_template_kwargs": {"enable_thinking": True, "low_effort": True}}
-    response = client.chat.completions.create(**kwargs)
+    with usage_meter.count_failed_request("nvidia_nim", model):
+        response = client.chat.completions.create(**kwargs)
     usage_meter.record_openai_usage("nvidia_nim", model, response)
     content = response.choices[0].message.content if response.choices else None
     if not content:
@@ -196,7 +198,8 @@ def call_groq(
         kwargs["response_format"] = {"type": "json_object"}
     if reasoning is not None:
         kwargs["reasoning_effort"] = reasoning  # gpt-oss on Groq: low | medium | high (Groq reasoning docs)
-    response = client.chat.completions.create(**kwargs)
+    with usage_meter.count_failed_request("groq", model):
+        response = client.chat.completions.create(**kwargs)
     usage_meter.record_openai_usage("groq", model, response)
     choices = response.choices
     if not choices or not choices[0].message.content:
