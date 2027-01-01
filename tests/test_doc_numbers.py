@@ -101,7 +101,7 @@ def test_the_readme_and_model_card_p4_figures_match_the_bench_primary_file() -> 
     assert float(p1[0]["estimate"]) > 0  # the released blend did worse still
 
 
-def test_the_readme_median_sentence_matches_the_bench_q2_file() -> None:
+def test_the_evaluation_page_median_sentence_matches_the_bench_q2_file() -> None:
     import statistics
 
     with (ROOT / "docs" / "data" / "bench_q2.csv").open(encoding="utf-8", newline="") as f:
@@ -113,4 +113,7 @@ def test_the_readme_median_sentence_matches_the_bench_q2_file() -> None:
         }
         assert med["B1"] < med["B0"] and med["B5"] < med["B0"], cell
         assert med["B4"] > med["B0"] and med["B3"] > med["B0"], cell
-    assert "In every signal cell the momentum rule and pooled calibrated LightGBM had a lower median log loss" in README
+    assert (
+        "In every signal cell the momentum rule and pooled calibrated LightGBM had a lower median log loss"
+        in EVALUATION
+    )

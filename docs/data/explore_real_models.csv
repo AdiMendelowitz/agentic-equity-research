@@ -1,0 +1,5 @@
+model,rows,gain_over_up_rate,interval_low,interval_high
+Released model,42861,-0.089397,-0.100852,-0.077871
+"New recipe, 3 years of rows",42861,-0.004125,-0.006595,-0.001914
+"New recipe, all past rows",42861,-0.001858,-0.004017,-9.6e-05
+and 12 extra features,42861,-0.001093,-0.002886,0.000576

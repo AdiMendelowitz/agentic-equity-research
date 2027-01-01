@@ -319,6 +319,9 @@ def test_answer_figure_draws_the_counts_and_words_of_the_readme_table(name: str)
     n = counts["call"][1]
     skill, gate_n = build_figures.brier_skill()
     first, second, _, paid, total = build_figures.routing_counts()
+    readme = (IMG_DIR.parents[1] / "README.md").read_text(encoding="utf-8")
+    roadmap = re.search(r"Do five agents beat one model\? .*Not tested\. (Roadmap item \d+) \|", readme)
+    assert roadmap is not None
     expected = [
         f"{correct} of {resolved}",
         f"{down} of {resolved}",
@@ -338,6 +341,7 @@ def test_answer_figure_draws_the_counts_and_words_of_the_readme_table(name: str)
         "Yes",
         "Not shown",
         "Not tested",
+        f"{roadmap[1]}, not scheduled",
     ]
     for item in expected:
         assert item in blob, item

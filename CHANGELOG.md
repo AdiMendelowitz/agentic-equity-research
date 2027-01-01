@@ -2,6 +2,23 @@
 
 Package versions of agentic-equity-research. Until version 0.1.5 the package version stayed 0.1.0 while public commit titles carried their own labels (v0.1.1 to v0.1.5 between 11 and 15 November 2026, then v0.1); this file starts with the first release whose package version, `CITATION.cff` and `uv.lock` agree, and the public commit history is the record before it. Two public commits of 15 November 2026 (5d7635d and 962d6db) are titled v0.1.5; they are not this release.
 
+## 0.5.0 (1 January 2027)
+
+Added
+- `panel-v1` in `src/aer/ml/panel.py`: one model for all tickers, on features that do not move with the price level, with no class weights and a logged overfitting check. The pipeline code in this repository still uses `blend-v1`, which says nothing about the private pipeline that recorded the published calls.
+- The panel model bench: its design and manifest in `docs/panel-bench/`, the package `src/aer/panel_bench/` and `tools/panel_bench.py`. The design and the code were fixed by a public digest before the registered runs.
+- `docs/report/reproduce.py` rebuilds that bench's answers from its committed tables.
+- The registered results. `panel-v1` found the planted signals and was far less overconfident than `blend-v1` on real prices from 2023 to April 2026. It failed the guard with no signal planted, so it is not recommended and `blend-v1` stays the released model.
+- Sixteen exploratory or descriptive charts, five in the README and eleven on the evaluation page, each with what to look for and why it matters. Fifteen were drawn after the data were seen and support no claim. `docs/panel-bench/looks.md` and the evaluation page list the looks behind them.
+- A known limit: the released column `CCI_20_0.015` is not the commodity channel index, because pandas-ta 0.4.71b0 computes it without its brackets.
+
+Changed
+- `tools/land.ps1` and `tools/release.ps1` write what they are waiting for to `notes/runs/landing-status.txt`.
+- The conviction chart replaces the earlier calibration figure under the same file name, and the token table moved from the README to the architecture page.
+- The data card reconciles the run history with the usage ledger: the 22 finished runs are the 22 records with calls (issue #44).
+- The roadmap no longer dates the comparison of one agent with five.
+- No number published before this release changes.
+
 ## 0.4.8 (29 December 2026)
 
 Changed

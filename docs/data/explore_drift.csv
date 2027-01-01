@@ -1,0 +1,127 @@
+days,kind,feature,rank_correlation,drift
+shuffled,raw other,ADX_14,-0.000982,0.430907
+shuffled,raw other,AO_5_34,-0.005163,0.33762
+shuffled,raw level,ATRr_14,-0.103084,1.033326
+shuffled,raw level,BBL_20_2.0_2.0,-0.121889,1.182811
+shuffled,raw level,BBM_20_2.0_2.0,-0.129099,1.18835
+shuffled,raw level,BBU_20_2.0_2.0,-0.121177,1.193805
+shuffled,raw other,CCI_20_0.015,0.003561,0.26582
+shuffled,raw other,DMN_14,0.01996,0.3419
+shuffled,raw other,DMP_14,-0.024919,0.335881
+shuffled,raw level,EMA_10,-0.138137,1.177744
+shuffled,raw level,EMA_100,-0.139281,1.406455
+shuffled,raw level,EMA_20,-0.137676,1.20575
+shuffled,raw level,EMA_200,-0.136294,1.565744
+shuffled,raw level,EMA_30,-0.138293,1.232564
+shuffled,raw level,EMA_50,-0.139095,1.302377
+shuffled,raw level,IKS_26,-0.129466,1.222325
+shuffled,raw level,ITS_9,-0.132839,1.183826
+shuffled,raw other,MACD_12_26_9,-0.011342,0.396593
+shuffled,raw other,MACDh_12_26_9,-0.036738,0.122679
+shuffled,raw other,MACDs_12_26_9,-0.001593,0.427867
+shuffled,raw other,MOM_10,-0.025612,0.215957
+shuffled,raw level,OBV,-0.105887,1.303401
+shuffled,raw other,ROC_10,-0.025699,0.209361
+shuffled,raw other,RSI_14,-0.027076,0.324203
+shuffled,raw level,SMA_200,-0.117623,1.489894
+shuffled,raw level,SMA_50,-0.130658,1.286207
+shuffled,raw other,STOCHRSId_14_14_3_3,-0.035112,0.111652
+shuffled,raw other,STOCHRSIk_14_14_3_3,-0.042351,0.111606
+shuffled,raw other,STOCHd_14_3_3,-0.022549,0.218367
+shuffled,raw other,STOCHk_14_3_3,-0.030943,0.214384
+shuffled,raw level,VWMA_20,-0.129176,1.186313
+shuffled,raw other,WILLR_14,-0.035403,0.201083
+shuffled,raw other,pct_from_high,-0.053942,0.74533
+shuffled,raw other,pct_from_low,-0.064426,0.822574
+shuffled,raw level,rolling_52w_high,-0.117597,1.450858
+shuffled,raw level,rolling_52w_low,-0.10248,1.395982
+shuffled,raw other,vol_ratio,-0.000457,0.020344
+shuffled,scale-free,ADX_14,-0.000982,0.430907
+shuffled,scale-free,AO/c,-0.005134,0.32374
+shuffled,scale-free,ATR/c,0.002268,0.296523
+shuffled,scale-free,CCI_20_0.015,0.003561,0.26582
+shuffled,scale-free,DI,-0.023796,0.333188
+shuffled,scale-free,MACD/c,-0.011007,0.38233
+shuffled,scale-free,MACDh/c,-0.036337,0.115731
+shuffled,scale-free,OBV20,-0.009432,0.308233
+shuffled,scale-free,ROC_10,-0.025699,0.209361
+shuffled,scale-free,RSI_14,-0.027076,0.324203
+shuffled,scale-free,STOCHRSIk_14_14_3_3,-0.042351,0.111606
+shuffled,scale-free,STOCHk_14_3_3,-0.030943,0.214384
+shuffled,scale-free,WILLR_14,-0.035403,0.201083
+shuffled,scale-free,bandwidth,0.006318,0.27133
+shuffled,scale-free,c/EMA_10,-0.034548,0.200403
+shuffled,scale-free,c/EMA_20,-0.028137,0.283641
+shuffled,scale-free,c/EMA_50,-0.026094,0.421111
+shuffled,scale-free,c/IKS_26,-0.024826,0.29921
+shuffled,scale-free,c/ITS_9,-0.032958,0.168802
+shuffled,scale-free,c/SMA_200,-0.052544,0.665055
+shuffled,scale-free,c/SMA_50,-0.018361,0.370405
+shuffled,scale-free,c/VWMA_20,-0.03139,0.240755
+shuffled,scale-free,pctB,-0.032286,0.226967
+shuffled,scale-free,pct_from_high,-0.053942,0.74533
+shuffled,scale-free,pct_from_low,-0.064426,0.822574
+shuffled,scale-free,vol_ratio,-0.000457,0.020344
+real order,raw other,ADX_14,-0.018485,0.369943
+real order,raw other,AO_5_34,-0.054018,0.381438
+real order,raw level,ATRr_14,-0.026551,0.964769
+real order,raw level,BBL_20_2.0_2.0,-0.122277,1.299836
+real order,raw level,BBM_20_2.0_2.0,-0.135319,1.406148
+real order,raw level,BBU_20_2.0_2.0,-0.128933,1.403093
+real order,raw other,CCI_20_0.015,0.00426,0.385018
+real order,raw other,DMN_14,0.037396,0.338295
+real order,raw other,DMP_14,-0.035629,0.308045
+real order,raw level,EMA_10,-0.143299,1.384336
+real order,raw level,EMA_100,-0.124103,1.666208
+real order,raw level,EMA_20,-0.141744,1.42528
+real order,raw level,EMA_200,-0.108349,1.822563
+real order,raw level,EMA_30,-0.139005,1.442596
+real order,raw level,EMA_50,-0.134761,1.47287
+real order,raw level,IKS_26,-0.12805,1.401376
+real order,raw level,ITS_9,-0.138802,1.370576
+real order,raw other,MACD_12_26_9,-0.058208,0.457227
+real order,raw other,MACDh_12_26_9,-0.008024,0.1757
+real order,raw other,MACDs_12_26_9,-0.054491,0.460967
+real order,raw other,MOM_10,-0.030595,0.226812
+real order,raw level,OBV,-0.10882,1.300747
+real order,raw other,ROC_10,-0.025969,0.213316
+real order,raw other,RSI_14,-0.045737,0.309485
+real order,raw level,SMA_200,-0.081472,1.827057
+real order,raw level,SMA_50,-0.124367,1.403155
+real order,raw other,STOCHRSId_14_14_3_3,-0.004528,0.098161
+real order,raw other,STOCHRSIk_14_14_3_3,-0.001835,0.094935
+real order,raw other,STOCHd_14_3_3,-0.035652,0.244382
+real order,raw other,STOCHk_14_3_3,-0.032527,0.235902
+real order,raw level,VWMA_20,-0.134087,1.377227
+real order,raw other,WILLR_14,-0.029265,0.215704
+real order,raw other,pct_from_high,-0.100009,0.657947
+real order,raw other,pct_from_low,-0.05809,0.946333
+real order,raw level,rolling_52w_high,-0.067218,1.758954
+real order,raw level,rolling_52w_low,-0.097591,1.734325
+real order,raw other,vol_ratio,-0.027729,0.06797
+real order,scale-free,ADX_14,-0.018485,0.369943
+real order,scale-free,AO/c,-0.049412,0.310516
+real order,scale-free,ATR/c,0.052834,0.491798
+real order,scale-free,CCI_20_0.015,0.00426,0.385018
+real order,scale-free,DI,-0.037993,0.328391
+real order,scale-free,MACD/c,-0.053778,0.367066
+real order,scale-free,MACDh/c,-0.00454,0.146963
+real order,scale-free,OBV20,-0.032734,0.284851
+real order,scale-free,ROC_10,-0.025969,0.213316
+real order,scale-free,RSI_14,-0.045737,0.309485
+real order,scale-free,STOCHRSIk_14_14_3_3,-0.001835,0.094935
+real order,scale-free,STOCHk_14_3_3,-0.032527,0.235902
+real order,scale-free,WILLR_14,-0.029265,0.215704
+real order,scale-free,bandwidth,0.0083,0.364339
+real order,scale-free,c/EMA_10,-0.025392,0.202123
+real order,scale-free,c/EMA_20,-0.040237,0.282526
+real order,scale-free,c/EMA_50,-0.05776,0.397655
+real order,scale-free,c/IKS_26,-0.046899,0.308849
+real order,scale-free,c/ITS_9,-0.021855,0.163739
+real order,scale-free,c/SMA_200,-0.092626,0.740859
+real order,scale-free,c/SMA_50,-0.050585,0.383665
+real order,scale-free,c/VWMA_20,-0.032207,0.255926
+real order,scale-free,pctB,-0.029692,0.220894
+real order,scale-free,pct_from_high,-0.100009,0.657947
+real order,scale-free,pct_from_low,-0.05809,0.946333
+real order,scale-free,vol_ratio,-0.027729,0.06797

@@ -112,11 +112,11 @@ def test_token_table_is_recomputed_from_the_usage_ledger_and_the_shares_sum_to_1
         line("Anthropic (paid fallback)", paid, share(paid)),
         line("Total", [sum(x) for x in zip(free, paid, strict=True)], 100.0, True),
     ]
-    readme = _read(README)
-    assert f"<summary><strong>Token P&L, 30 September to 9 November 2026, {len(runs)} runs</strong></summary>" in readme
+    page = _read(ROOT / "docs" / "architecture.md")
+    assert f"Token P&L, 30 September to 9 November 2026, {len(runs)} runs." in page.splitlines()
     assert runs[0]["ts"].startswith("2026-09-30") and runs[-1]["ts"].startswith("2026-11-09")
     for row in expected:
-        assert row in readme.splitlines(), row
+        assert row in page.splitlines(), row
     assert round(share(free), 1) + round(share(paid), 1) == 100.0
 
 
@@ -164,7 +164,6 @@ ICON_HEADINGS = {
     "How it works": "how",
 }
 FOLDED = (
-    "Token P&L, 30 September to 9 November 2026,",
     "Quick start",
     "Engineering at a glance",
     "What the tests check",
@@ -210,7 +209,7 @@ def test_each_main_heading_carries_its_icon_and_the_icon_is_licensed() -> None:
     assert len(re.findall(r'<img src="docs/img/icons/', readme)) == len(ICON_HEADINGS)
 
 
-def test_the_six_long_sections_are_folded_and_the_answer_table_sits_in_a_fold() -> None:
+def test_the_five_long_sections_are_folded_and_the_answer_table_sits_in_a_fold() -> None:
     readme = _read(README)
     summaries = re.findall(r"<details><summary><strong>(.*?)</strong></summary>", readme)
     assert len(summaries) == len(FOLDED)

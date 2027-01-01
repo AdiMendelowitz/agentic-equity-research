@@ -1,0 +1,13 @@
+split,group,days,rank_correlation,interval_low,interval_high
+volatility fifth,1,362,0.029552,-0.002517,0.062058
+volatility fifth,2,362,0.015639,-0.017531,0.046656
+volatility fifth,3,362,-0.013057,-0.048617,0.022214
+volatility fifth,4,362,-0.0295,-0.064602,0.009502
+volatility fifth,5,362,-0.038439,-0.071867,0.002726
+rougher half of days,2015,39,-0.091783,,
+rougher half of days,2016,92,-0.012479,,
+rougher half of days,2018,120,-0.020517,,
+rougher half of days,2019,102,-0.007339,,
+rougher half of days,2020,195,-0.051522,,
+rougher half of days,2021,111,-0.034993,,
+rougher half of days,2022,246,-0.033198,,

@@ -97,7 +97,9 @@ def private_data_files(data_dir: Path = DATA_DIR) -> list[str]:
     return sorted(
         p.name
         for p in data_dir.iterdir()
-        if p.is_file() and p.name not in REBUILT_DATA and not p.name.startswith("bench_")  # see check_bench
+        if p.is_file()
+        and p.name not in REBUILT_DATA
+        and not p.name.startswith(("bench_", "panel_"))  # see check_bench, check_panel
     )
 
 
@@ -156,6 +158,19 @@ def check_bench(scratch: Path, data_dir: Path = DATA_DIR, img_dir: Path = COMMIT
     results = {f"docs/data/{n}": compare_files(out / n, data_dir / n) for n in names}
     results.update({f"docs/img/bench/{n}": status for n, status in compare_svg_dirs(out, img_dir).items()})
     return results
+
+
+def check_panel(scratch: Path, data_dir: Path = DATA_DIR) -> dict[str, str]:
+    """Rebuild the answers of the panel model bench from its committed tables."""
+    names = ("panel_tests.csv", "panel_null_check.csv", "panel_adoption.csv")
+    if not (data_dir / names[0]).is_file():
+        print("panel bench skipped: docs/data/panel_tests.csv does not exist yet")
+        return {"panel bench tables": SKIPPED}
+    from aer.panel_bench import analysis
+
+    out = scratch / "panel"
+    analysis.derive(data_dir, out)
+    return {f"docs/data/{n}": compare_files(out / n, data_dir / n) for n in names}
 
 
 def _run_tool(name: str, *args: str) -> None:
@@ -288,7 +303,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"traceability: failed with {type(error).__name__}: {error}", file=sys.stderr)
             results.append(("traceability", DIFFERS))
         results.append(("report page", _guarded(lambda: check_report(scratch), "report")))
-        bench = [check_bench] + ([bench_from_seeds] if args.bench_from_seeds else [])
+        bench = [check_bench, check_panel] + ([bench_from_seeds] if args.bench_from_seeds else [])
         for step in bench:
             try:
                 results.extend(step(scratch).items())

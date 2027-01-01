@@ -27,7 +27,7 @@ The evaluation harness detects a signal planted in synthetic prices, yet on the 
 | Do recorded calls beat simple rules? | Development sample, 629 resolved calls | No. Right on 314 of 629, always down on 350 |
 | Does that hold out of sample? | One exploratory block, 196 rows | No. Right on 101 of 196, always down on 118 |
 | Does the ML gate add value? | 18 out-of-sample rows | Not shown. Its Brier skill is negative |
-| Do five agents beat one model? | Nothing yet | Not tested. Roadmap item 4 |
+| Do five agents beat one model? | Nothing yet | Not tested. Roadmap item 2 |
 
 </details>
 
@@ -46,16 +46,60 @@ The evaluation harness detects a signal planted in synthetic prices, yet on the 
 
 **Leakage, tested.** Future-bar mutation, label alignment, purge-gap geometry and holdout isolation each have a test, and three leakage defects in releases up to v0.1.2 were fixed in v0.1.3.
 
-Open these first: [the purged splitter](src/aer/ml/models.py#L228)&emsp;[the future-bar leakage test](tests/ml/test_leakage.py#L72)&emsp;[the evaluation scorer](src/aer/evaluation/scoring.py#L280)
+Open these first: [the purged splitter](src/aer/ml/models.py#L338)&emsp;[the future-bar leakage test](tests/ml/test_leakage.py#L72)&emsp;[the evaluation scorer](src/aer/evaluation/scoring.py#L280)
 
-**Bench.** On synthetic panels with a known signal, the bench, fixed and hashed before any of its results existed, tested six questions about the ML. Of the six pre-registered comparisons, 5 significantly favoured the method the question asks about after a Holm adjustment, 1 significantly favoured its comparator, 0 showed no effect of interest and 0 were inconclusive. The [evaluation page](docs/evaluation.md) gives each one. The comparator that won is the past-only up-rate: with a signal planted in every ticker, the blend refitted on every labelled row had a log loss 0.0330 nats higher than that rate's, and the released blend, which holds out its last 15% of rows, did worse still (P1). All five favourable results compare versions of the ML with each other. In every signal cell the momentum rule and pooled calibrated LightGBM had a lower median log loss than the up-rate, and the blend and per-ticker LightGBM a higher one. The conformal gate's result carries a flag, because the two gates' answer rates were not matched.
+**Two benches, each fixed and hashed before its results.** On synthetic prices with a known signal, the first found that the blend scores worse than a constant, the past share of up days: with a signal planted in every ticker, the blend refitted on every labelled row had a log loss 0.0330 nats higher than that rate's ([six comparisons](docs/evaluation.md#synthetic-ml-bench)). The second tested a pooled replacement, `panel-v1`. On unseen real prices from 2023 to April 2026 its log loss was 0.107 lower than the released blend's, and 0.0013 higher than a constant's. It is not recommended, because with no signal to find it could lose more than the design allows ([results](docs/evaluation.md#panel-model-bench)). The released blend stays, and its probabilities are known to be overconfident.
+
+The next three charts are exploratory. They were drawn after the data were seen and support no claim.
+
+### On real prices, its confidence carried no information
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/real_models.dark.svg">
+  <img src="docs/img/real_models.svg" alt="Log loss of the released and the pooled model against a constant, and how often prices rose at each stated probability" width="900">
+</picture></p>
+
+**What to look for.** These are prices from mid-2018 to 2022. On the right, a useful model climbs along the dashed line. The released model's line is nearly flat: prices rose about half of the time whether it said 17% or 84%.
+
+**Why it matters.** Pooling removes most of the damage. It finds no edge: the constant still scores slightly better. The registered test on later prices showed the same.
+
+### The price level "predicts" shuffled days too
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/price_level_shuffled.dark.svg">
+  <img src="docs/img/price_level_shuffled.svg" alt="Correlation between price level and next return for 50 names, in real order and with the days shuffled" width="900">
+</picture></p>
+
+**What to look for.** 49 of 50 names lean the same way on the left, which looks like a discovery. On the right the days are shuffled, and the picture hardly changes.
+
+**Why it matters.** Shuffle the data before believing a slow-moving feature.
+
+### To the model, real prices look like noise
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/gate_score_real_vs_noise.dark.svg">
+  <img src="docs/img/gate_score_real_vs_noise.svg" alt="Cross-validation scores on pure noise, on real prices and on a strong planted signal, against the gate minimum" width="900">
+</picture></p>
+
+**What to look for.** Compare the middle row with its neighbours. Real prices score 0.42 on average, under the 0.46 that pure noise gets and well under the 0.52 of a strong planted signal.
+
+**Why it matters.** A tool that stays silent when there is nothing to find is doing its job. The gate withheld its prediction on 1,973 of 2,112 real rows, and it refused 42 of 46 fits on pure noise.
 
 ## <img src="docs/img/icons/results.svg" width="26" height="26" alt=""> Results at a glance
 
-On the development sample the recorded calls were right on 314 of 629, and always saying down was right on 350 of 629. In the one out-of-sample block they were right on 101 of 196, against 118 for always saying down. One block allows no hypothesis test, so no claim of skill and no claim of its absence follows.
+### Its "buy" calls did not pick the prices that rose
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/calls_direction.dark.svg">
+  <img src="docs/img/calls_direction.svg" alt="How often prices rose after buy calls and after sell or avoid calls, with 95% intervals, and where the later block lost" width="900">
+</picture></p>
+
+**What to look for.** The violet dot should sit to the right of the grey one, because prices should rise more often after a "buy". In both samples it sits to the left. On the right, the later block's loss comes from the days on which it said "up", while the choice between names on the same day scores close to zero.
+
+**Why it matters.** A single hit rate hides where a caller fails. Splitting it shows which part to work on, here the timing. The later block has only 31 "buy" calls, so this raises a question and does not settle it. One block allows no hypothesis test, so no claim of skill or of its absence follows.
 
 > [!NOTE]
-> The bounds, the contract timeline, what the evaluation supports and the 17 November correction are on the [evaluation page](docs/evaluation.md).
+> The bounds, the contract timeline, the [exploratory looks](docs/evaluation.md#exploratory-looks), what the evaluation supports and the 17 November correction are on the [evaluation page](docs/evaluation.md).
 
 ## <img src="docs/img/icons/control.svg" width="26" height="26" alt=""> Does the harness detect a signal that exists?
 
@@ -81,19 +125,16 @@ Every model call is routed the way a broker routes an order for best execution: 
   <img src="docs/img/routing.svg" alt="Model calls routed cheapest venue first, with calls filled at each venue" width="900">
 </picture></p>
 
-<details><summary><strong>Token P&L, 30 September to 9 November 2026, 33 runs</strong></summary>
+### One average hid a change of supplier
 
-| Line | Calls | Input tokens | Output tokens | Share of tokens |
-| :-- | --: | --: | --: | --: |
-| NVIDIA NIM (free) | 3,121 | 4,522,900 | 2,810,523 | 45.0% |
-| Groq (free) | 2,674 | 4,567,378 | 2,116,723 | 41.0% |
-| **Free venues, subtotal** | **5,795** | **9,090,278** | **4,927,246** | **86.0%** |
-| Anthropic (paid fallback) | 1,238 | 1,180,834 | 1,094,739 | 14.0% |
-| **Total** | **7,033** | **10,271,112** | **6,021,985** | **100.0%** |
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/supplier_change.dark.svg">
+  <img src="docs/img/supplier_change.svg" alt="Model calls per finished run by free and paid provider, with the outcome of every weekday run below" width="900">
+</picture></p>
 
-<sub>From <code>docs/data/llm_usage.jsonl</code>. No call was logged without usage, so nothing here is estimated.</sub>
+**What to look for.** Everything changes at the dashed line. Until 19 October the free services took all but one call. From 21 October NVIDIA no longer appears in the ledger, and the paid service took 35% of calls. The strip below marks the 7 failed runs and the 4 weekdays with no record.
 
-</details>
+**Why it matters.** The published figure of 82% free calls is right, and it describes neither period. Plot a cost over time before quoting its average, and count the days that left no record, because a run that never starts logs no failure. [Token totals](docs/architecture.md#token-totals-by-provider) are on the architecture page.
 
 <details><summary><strong>Quick start</strong></summary>
 
@@ -209,18 +250,13 @@ Every known limit is on the [evaluation page](docs/evaluation.md#limits).
 
 <details><summary><strong>Roadmap</strong></summary>
 
-Release 0.4.6 made the brief's direction and the probability beside it come from one model, and reloading the saved artefact reproduces both.
+Done: one prediction contract (0.4.6), a [synthetic ML bench](docs/evaluation.md#synthetic-ml-bench) with baselines, calibration and a conformal gate (0.4.7), and a pooled model [tested on unseen prices](docs/evaluation.md#panel-model-bench) (0.5.0).
 
-Release 0.4.7 ran a synthetic ML bench, fixed and hashed before any of its results existed ([design](docs/bench/design-v1.md), [results](docs/evaluation.md#synthetic-ml-bench)):
+Not started, and not scheduled:
 
-1. **Ablations and baselines on one cohort.** Past-only prevalence, a momentum rule, logistic regression, LightGBM and both blends, with feature families removed one at a time, reported as paired differences over synthetic universes.
-2. **Calibration that is measured.** Raw against calibrated for each member and the blend, with Brier score, log loss and reliability diagrams with bin counts.
-3. **A conformal gate.** Adaptive conformal abstention tested against the current gate, random abstention and a probability-margin rule at a target answer rate set from the current gate (the realised rates were not matched), with risk and coverage curves.
-
-Next:
-
-4. **One agent against five, release 0.5.0.** The single well-prompted model, repeated single-agent sampling and the five-agent graph under a matched token budget, with cost and latency beside accuracy. It needs live model runs, so its design and token budget are approved separately before anything runs.
-5. **LLM look-ahead, measured prospectively.** Pinned model snapshots, a model id and prompt hash per call, and masked against unmasked inputs on the same cases.
+1. **A next pooled model.** The registered results say what stays and what goes. It needs a new design and prices that nobody has used.
+2. **One agent against five.** The single well-prompted model, repeated single-agent sampling and the five-agent graph under a matched token budget. It needs paid model runs.
+3. **LLM look-ahead, measured prospectively.** Pinned model snapshots, a model id and prompt hash per call, and masked against unmasked inputs on the same cases.
 
 </details>
 

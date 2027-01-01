@@ -1,0 +1,24 @@
+panel,step,model,train_loss,new_loss
+trees,1,lgbm,0.668103,0.699219
+trees,3,lgbm,0.632193,0.699497
+trees,5,lgbm,0.60075,0.702075
+trees,10,lgbm,0.535094,0.713448
+trees,20,lgbm,0.438002,0.752602
+trees,35,lgbm,0.339395,0.819087
+trees,50,lgbm,0.273032,0.879149
+trees,75,lgbm,0.197265,0.961334
+trees,100,lgbm,0.146186,1.036529
+trees,150,lgbm,0.083318,1.177334
+trees,200,lgbm,0.048729,1.313113
+rows,150,lgbm,0.110594,1.367141
+rows,300,lgbm,0.065798,1.43003
+rows,450,lgbm,0.055058,1.373835
+rows,all,lgbm,0.048729,1.313113
+rows,5 names,lgbm,0.194836,0.959533
+rows,25 names,lgbm,0.458746,0.784581
+rows,150,logistic,0.373128,3.54608
+rows,300,logistic,0.482009,2.187387
+rows,450,logistic,0.534365,1.497435
+rows,all,logistic,0.577831,1.020682
+rows,5 names,logistic,0.635674,0.73713
+rows,25 names,logistic,0.648101,0.699185

@@ -58,7 +58,11 @@ FIGURES: tuple[tuple[str, str], ...] = (
         "90% t intervals (the side-by-side block on this page uses 95% t intervals) against signal strength, with "
         "the oracle line, the pre-registered margin band and the 0.50 line",
     ),
-    ("calibration.svg", "Hit rate by conviction bin with 95% Wilson intervals, against the 0.50 line"),
+    (
+        "calibration.svg",
+        "Share of calls that were right at each conviction of at least 10 calls, with 95% Wilson intervals, against "
+        "the 0.50 line and the line on which confidence would match results",
+    ),
     ("recommendation_hit_rate.svg", "Hit rate by recommendation with 95% Wilson intervals"),
     (
         "ml_gate.svg",
@@ -808,6 +812,28 @@ TIMELINE: tuple[tuple[str, str | None], ...] = (
     ("Cross-validation correction, recorded as a deviation", "22 November 2026"),
 )
 LIFECYCLE_ALTS: dict[str, str] = {
+    "certainty.svg": "Exploratory: recorded raw model probabilities in six bands, and how often the price then rose",
+    "feature_drift.svg": "Exploratory: strength of each feature against its drift, on real prices and with the days shuffled",
+    "memorising.svg": "Exploratory: loss on training and new rows as trees grow, and on new rows as rows are added and shared",
+    "names_move_together.svg": "Exploratory: share of names that rose over the next five sessions, by start date, against independent names",
+    "price_level_shuffled.svg": "Exploratory: correlation of price level with the next return, in real order and with the days shuffled",
+    "real_models.svg": "Exploratory: loss of the released and the pooled model against a constant on 2018 to 2022 prices, and how often prices rose",
+    "rough_markets.svg": "Exploratory: link between last week and next week by volatility of the market, and by year",
+    "signal_by_year.svg": "Exploratory: how strongly five signals ranked the next returns in 2026 and in each year from 2016 to 2022",
+    "model_ladder.svg": "Registered panel bench: gain of five models over the past up-rate in each synthetic universe, with a signal and "
+    "with none",
+    "calls_direction.svg": "Exploratory: how often prices rose after buy calls and after sell or avoid calls, in the "
+    "development sample and the later block, and the parts of the later block's score",
+    "data_faults.svg": "Exploratory: share of stored rows with each of four data faults, in the development store and "
+    "in the later block",
+    "gate_pass_vs_refuse.svg": "Exploratory: accuracy on new data of the control fits the gate passed and of those it "
+    "refused, at each signal strength",
+    "gate_score_real_vs_noise.svg": "Exploratory: cross-validation scores on pure noise, on real prices and on a "
+    "strong planted signal, against the gate's minimum",
+    "stuck_fits.svg": "Exploratory: accuracy on new data of every control fit, with the fits at exactly one half "
+    "marked",
+    "supplier_change.svg": "Exploratory: model calls per finished run by free and paid provider, with the outcome of "
+    "every weekday run",
     "backtest_sharpe_distribution.svg": "Rows per backtest Sharpe-ratio bin, from the private backtesting step; a performance distribution that the "
     "public tree cannot rebuild",
     "answer.svg": "The answer in one picture: five questions with a coloured verdict each and the evidence chart "

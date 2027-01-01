@@ -92,6 +92,48 @@
     "report_section": "Life cycle: evaluation"
   },
   {
+    "figure": "docs/img/calls_direction.dark.svg",
+    "data_files": [
+      "docs/data/eval_contract_rows.csv",
+      "docs/data/eval_recommendation.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_calls_direction",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_exploratory_figures.py::test_direction_chart_draws_the_published_counts",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/calls_direction.svg",
+    "data_files": [
+      "docs/data/eval_contract_rows.csv",
+      "docs/data/eval_recommendation.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_calls_direction",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_exploratory_figures.py::test_direction_chart_draws_the_published_counts",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/certainty.dark.svg",
+    "data_files": [
+      "docs/data/explore_certainty.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_certainty",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_certainty_caption_quotes_the_data",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/certainty.svg",
+    "data_files": [
+      "docs/data/explore_certainty.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_certainty",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_certainty_caption_quotes_the_data",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
     "figure": "docs/img/cv_geometry.dark.svg",
     "data_files": [],
     "producing_function": "docs/report/build_figures.py::fig_cv_geometry",
@@ -106,6 +148,26 @@
     "regeneration_command": "uv run python docs/report/build_figures.py",
     "pinning_test": "tests/test_readme_figures.py::test_cv_geometry_is_the_code_layout",
     "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/data_faults.dark.svg",
+    "data_files": [
+      "docs/data/eval_contract_rows.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_data_faults",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the development counts are read from docs/prereg/eval-contract-v1.md, and the later counts are an extract of the private evaluation store (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_exploratory_figures.py::test_fault_chart_draws_the_contract_counts",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/data_faults.svg",
+    "data_files": [
+      "docs/data/eval_contract_rows.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_data_faults",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the development counts are read from docs/prereg/eval-contract-v1.md, and the later counts are an extract of the private evaluation store (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_exploratory_figures.py::test_fault_chart_draws_the_contract_counts",
+    "report_section": "Life cycle: evaluation"
   },
   {
     "figure": "docs/img/detection_curve.dark.svg",
@@ -146,6 +208,68 @@
     "regeneration_command": "uv run python docs/report/build_figures.py; the data: uv run python docs/report/run_control_v3.py",
     "pinning_test": "tests/test_readme_figures.py::test_v3_figure_agrees_with_the_readme_table",
     "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/feature_drift.dark.svg",
+    "data_files": [
+      "docs/data/explore_drift.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_feature_drift",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_drift_chart_draws_two_kinds_of_feature_on_both_sides_and_counts_the_rest",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/feature_drift.svg",
+    "data_files": [
+      "docs/data/explore_drift.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_feature_drift",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_drift_chart_draws_two_kinds_of_feature_on_both_sides_and_counts_the_rest",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/gate_pass_vs_refuse.dark.svg",
+    "data_files": [
+      "docs/data/detection_curve_v3.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_gate_pass_refuse",
+    "regeneration_command": "uv run python docs/report/run_control_v3.py && uv run python docs/report/build_figures.py",
+    "pinning_test": "tests/test_exploratory_figures.py::test_gate_chart_draws_the_mean_of_each_group",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/gate_pass_vs_refuse.svg",
+    "data_files": [
+      "docs/data/detection_curve_v3.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_gate_pass_refuse",
+    "regeneration_command": "uv run python docs/report/run_control_v3.py && uv run python docs/report/build_figures.py",
+    "pinning_test": "tests/test_exploratory_figures.py::test_gate_chart_draws_the_mean_of_each_group",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/gate_score_real_vs_noise.dark.svg",
+    "data_files": [
+      "docs/data/detection_curve_v3.csv",
+      "docs/data/eval_ml_gate.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_gate_scores",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the control file is rebuilt by docs/report/run_control_v3.py, and eval_ml_gate.csv is an extract of the private evaluation store (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_exploratory_figures.py::test_gate_score_chart_draws_the_recomputed_shares",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/gate_score_real_vs_noise.svg",
+    "data_files": [
+      "docs/data/detection_curve_v3.csv",
+      "docs/data/eval_ml_gate.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_gate_scores",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the control file is rebuilt by docs/report/run_control_v3.py, and eval_ml_gate.csv is an extract of the private evaluation store (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_exploratory_figures.py::test_gate_score_chart_draws_the_recomputed_shares",
+    "report_section": "Life cycle: model and gate"
   },
   {
     "figure": "docs/img/hero_evidence.dark.svg",
@@ -192,6 +316,26 @@
     "report_section": "Life cycle: release"
   },
   {
+    "figure": "docs/img/memorising.dark.svg",
+    "data_files": [
+      "docs/data/explore_memory.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_memorising",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_memorising_chart_and_caption_quote_the_data",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/memorising.svg",
+    "data_files": [
+      "docs/data/explore_memory.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_memorising",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_memorising_chart_and_caption_quote_the_data",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
     "figure": "docs/img/ml_gate.dark.svg",
     "data_files": [
       "docs/data/eval_ml_gate.csv"
@@ -209,6 +353,88 @@
     "producing_function": "docs/report/build_figures.py::fig_ml_gate",
     "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
     "pinning_test": "tests/test_report_figures.py::test_ml_gate_title_separates_predictions_from_resolved_predictions",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/model_ladder.dark.svg",
+    "data_files": [
+      "docs/data/panel_universes.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_model_ladder",
+    "regeneration_command": "uv run python tools/panel_bench.py run && uv run python tools/panel_bench.py analyse, at tag v0.5.0 and with the pilot first, then uv run python docs/report/build_figures.py",
+    "pinning_test": "tests/test_panel_figures.py::test_ladder_chart_draws_every_universe_and_its_mean",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/model_ladder.svg",
+    "data_files": [
+      "docs/data/panel_universes.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_model_ladder",
+    "regeneration_command": "uv run python tools/panel_bench.py run && uv run python tools/panel_bench.py analyse, at tag v0.5.0 and with the pilot first, then uv run python docs/report/build_figures.py",
+    "pinning_test": "tests/test_panel_figures.py::test_ladder_chart_draws_every_universe_and_its_mean",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/names_move_together.dark.svg",
+    "data_files": [
+      "docs/data/explore_breadth.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_breadth",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_breadth_caption_quotes_the_data",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/names_move_together.svg",
+    "data_files": [
+      "docs/data/explore_breadth.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_breadth",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_breadth_caption_quotes_the_data",
+    "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/price_level_shuffled.dark.svg",
+    "data_files": [
+      "docs/data/explore_price_level.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_price_level",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_price_level_chart_and_caption_quote_the_data",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/price_level_shuffled.svg",
+    "data_files": [
+      "docs/data/explore_price_level.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_price_level",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_price_level_chart_and_caption_quote_the_data",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/real_models.dark.svg",
+    "data_files": [
+      "docs/data/explore_real_bands.csv",
+      "docs/data/explore_real_models.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_real_models",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_real_model_chart_and_caption_quote_the_data",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/real_models.svg",
+    "data_files": [
+      "docs/data/explore_real_bands.csv",
+      "docs/data/explore_real_models.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_real_models",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_real_model_chart_and_caption_quote_the_data",
     "report_section": "Life cycle: model and gate"
   },
   {
@@ -230,6 +456,26 @@
     "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an extract of the private evaluation store and is not regenerable from the public tree (docs/cards/data-card.md)",
     "pinning_test": "tests/test_report_figures.py::test_committed_figures_match_a_fresh_build",
     "report_section": "Life cycle: evaluation"
+  },
+  {
+    "figure": "docs/img/rough_markets.dark.svg",
+    "data_files": [
+      "docs/data/explore_rough_markets.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_rough_markets",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_rough_market_chart_and_caption_quote_the_data",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/rough_markets.svg",
+    "data_files": [
+      "docs/data/explore_rough_markets.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_rough_markets",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_rough_market_chart_and_caption_quote_the_data",
+    "report_section": "Life cycle: model and gate"
   },
   {
     "figure": "docs/img/routing.dark.svg",
@@ -269,6 +515,68 @@
     "producing_function": "docs/report/build_figures.py::fig_runs",
     "regeneration_command": "uv run python docs/report/build_figures.py; the data file is copied from the private pipeline's run logs and is not regenerable from the public tree (docs/cards/data-card.md)",
     "pinning_test": "tests/test_report_figures.py::test_committed_figures_match_a_fresh_build",
+    "report_section": "Life cycle: release"
+  },
+  {
+    "figure": "docs/img/signal_by_year.dark.svg",
+    "data_files": [
+      "docs/data/explore_signal_years.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_signal_years",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_signal_chart_and_caption_quote_the_data",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/signal_by_year.svg",
+    "data_files": [
+      "docs/data/explore_signal_years.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_signal_years",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the data file is an aggregate of an exploratory look and is not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_panel_figures.py::test_signal_chart_and_caption_quote_the_data",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/stuck_fits.dark.svg",
+    "data_files": [
+      "docs/data/detection_curve_v3.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_stuck_fits",
+    "regeneration_command": "uv run python docs/report/run_control_v3.py && uv run python docs/report/build_figures.py",
+    "pinning_test": "tests/test_exploratory_figures.py::test_stuck_chart_draws_the_fits_at_one_half",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/stuck_fits.svg",
+    "data_files": [
+      "docs/data/detection_curve_v3.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_stuck_fits",
+    "regeneration_command": "uv run python docs/report/run_control_v3.py && uv run python docs/report/build_figures.py",
+    "pinning_test": "tests/test_exploratory_figures.py::test_stuck_chart_draws_the_fits_at_one_half",
+    "report_section": "Life cycle: model and gate"
+  },
+  {
+    "figure": "docs/img/supplier_change.dark.svg",
+    "data_files": [
+      "docs/data/llm_usage.jsonl",
+      "docs/data/run_history.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_supplier_change",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the usage ledger and the run history are extracts of the private pipeline and are not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_exploratory_figures.py::test_supplier_chart_draws_the_ledger_and_the_history",
+    "report_section": "Life cycle: release"
+  },
+  {
+    "figure": "docs/img/supplier_change.svg",
+    "data_files": [
+      "docs/data/llm_usage.jsonl",
+      "docs/data/run_history.csv"
+    ],
+    "producing_function": "docs/report/build_figures.py::fig_supplier_change",
+    "regeneration_command": "uv run python docs/report/build_figures.py; the usage ledger and the run history are extracts of the private pipeline and are not regenerable from the public tree (docs/cards/data-card.md)",
+    "pinning_test": "tests/test_exploratory_figures.py::test_supplier_chart_draws_the_ledger_and_the_history",
     "report_section": "Life cycle: release"
   },
   {

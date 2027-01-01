@@ -56,7 +56,13 @@ DEFAULT_OUT = ROOT / "docs" / "img"
 sys.path.insert(0, str(ROOT / "src"))
 
 from aer.demo.prereg_v3 import ALPHA, DELTA, SIGNALS  # noqa: E402
-from aer.ml.constants import CV_TEST_SIZE_BARS, MIN_TRAINING_BARS, N_CV_SPLITS, PURGE_GAP_BARS  # noqa: E402
+from aer.ml.constants import (  # noqa: E402
+    CV_F1_MEAN_MINIMUM,
+    CV_TEST_SIZE_BARS,
+    MIN_TRAINING_BARS,
+    N_CV_SPLITS,
+    PURGE_GAP_BARS,
+)
 from aer.ml.models import _split_cv_holdout  # noqa: E402
 
 # Colour roles for the two GitHub themes. "blue" is cyan (deterministic steps, training rows), "orange" is violet
@@ -317,35 +323,6 @@ def reference_line(ax: Axes) -> Line2D:
     (line,) = ax.plot([], [], color=PALETTE["dark"], linestyle="--", linewidth=1, label="0.5 reference")
     ax.axhline(0.5, color=PALETTE["dark"], linestyle="--", linewidth=1)
     return line
-
-
-@_themed
-def fig_calibration() -> Figure:
-    rows = sorted_by_bin(read_rows("eval_calibration.csv"), "conviction_bin")
-    labels = [r["conviction_bin"] for r in rows]
-    ns = [int(r["n_resolved"]) for r in rows]
-    ks = [int(r["n_correct"]) for r in rows]
-    mids = [bin_midpoint(label) for label in labels]
-    numeric = all(m is not None for m in mids)
-    xs = [float(m) for m in mids if m is not None] if numeric else [float(i) for i in range(len(labels))]
-    fig, ax = plt.subplots(figsize=(6.8, 4.4))
-    handles = [reference_line(ax)]
-    if numeric:
-        (ident,) = ax.plot(
-            [0, 1], [0, 1], color=PALETTE["vermillion"], linewidth=1.2, linestyle="-.", label="perfect calibration"
-        )
-        handles.append(ident)
-    else:
-        ax.set_xticks(xs, labels)
-    draw_rates(ax, xs, ks, ns)
-    ax.set_ylim(0, 1.12)
-    ax.set_xlabel("Conviction bin (as labelled in the data)")
-    ax.set_ylabel("Hit rate (resolved calls)")
-    ax.set_title(f"Hit rate by conviction bin with 95% Wilson intervals (n={sum(ns)} resolved)", fontsize=11)
-    fig.tight_layout(rect=(0, 0.17, 1, 1))
-    add_legend(fig, handles + rate_handles())
-    add_footer(fig)
-    return fig
 
 
 @_themed
@@ -1045,7 +1022,7 @@ def fig_answer() -> Figure:
     ax.set_ylim(-0.6, 0.6)
     ax = fig.add_subplot(grid[4, 1])
     ax.axis("off")
-    ax.text(0.02, 0.5, "Roadmap item 4, release 0.5.0", fontsize=11, color=grey, va="center", style="italic")
+    ax.text(0.02, 0.5, "Roadmap item 2, not scheduled", fontsize=11, color=grey, va="center", style="italic")
     ax = fig.add_subplot(grid[5, :])
     _style(ax)
     left = 0
@@ -1218,6 +1195,926 @@ def fig_banner(theme: str) -> str:
     )
 
 
+CONTRACT_FILE = ROOT / "docs" / "prereg" / "eval-contract-v1.md"
+NOT_LONG = ("SELL", "AVOID")
+
+
+def note_line(fig: Figure, text: str) -> None:
+    """The last line of an exploratory chart: its status, its sample and what its intervals assume."""
+    fig.text(0.035, 0.14 / fig.get_size_inches()[1], f"Exploratory. {text}", fontsize=8.5, color=PALETTE["muted"])
+
+
+def panel_title(fig: Figure, x: float, heading: str, sub: str) -> None:
+    height = fig.get_size_inches()[1]
+    fig.text(x, 1 - 0.2 / height, heading, fontsize=11, fontweight="bold", color=PALETTE["dark"], va="top")
+    fig.text(x, 1 - 0.45 / height, sub, fontsize=9.5, color=PALETTE["muted"], va="top")
+
+
+def panel(fig: Figure, rect: tuple[float, float, float, float], grid: str | None = None) -> Axes:
+    ax = fig.add_axes(rect)
+    _style(ax, grid or "x")
+    if grid is None:
+        ax.grid(False)
+    ax.tick_params(length=0, labelcolor=PALETTE["dark"])
+    return ax
+
+
+def interval_dot(ax: Axes, mid: float, low: float, high: float, y: float, colour: str) -> None:
+    ax.plot((low, high), (y, y), color=colour, linewidth=2, solid_capstyle="round", zorder=2)
+    ax.scatter([mid], [y], s=95, color=colour, edgecolors=PALETTE["card"], linewidths=1.5, zorder=3)
+
+
+def percent(value: float, _: object = None) -> str:
+    return f"{100 * value:.0f}%"
+
+
+def t_interval(values: list[float], alpha: float = 0.05) -> tuple[float, float, float]:
+    mean = statistics.fmean(values)
+    half = float(student_t.ppf(1 - alpha / 2, len(values) - 1)) * statistics.stdev(values) / math.sqrt(len(values))
+    return mean, mean - half, mean + half
+
+
+def contract_rows() -> dict[str, tuple[float | None, int]]:
+    """Estimate (None when the cell is empty) and n per metric name of eval_contract_rows.csv."""
+    path = DATA_DIR / "eval_contract_rows.csv"
+    if not path.is_file():
+        fail(f"missing data file {path.relative_to(ROOT).as_posix()}")
+    rows = csv.DictReader(path.read_text(encoding="utf-8").splitlines())
+    return {r["metric"]: (float(r["estimate"]) if r["estimate"] else None, int(r["n"])) for r in rows}
+
+
+def contract_value(rows: dict[str, tuple[float | None, int]], metric: str) -> float:
+    if metric not in rows:
+        fail(f"eval_contract_rows.csv has no row '{metric}'")
+    value = rows[metric][0]
+    if value is None:
+        fail(f"eval_contract_rows.csv has no estimate for '{metric}'")
+    return value
+
+
+@dataclass(frozen=True)
+class DirectionCounts:
+    """Price rises and calls, after a BUY and after a SELL or AVOID, in one sample."""
+
+    buy_rose: int
+    buys: int
+    other_rose: int
+    others: int
+
+
+def development_direction() -> DirectionCounts:
+    rows = {r["recommendation"]: r for r in read_rows("eval_recommendation.csv")}
+    resolved = {k: int(rows[k]["n_resolved"]) for k in ("BUY", *NOT_LONG)}
+    correct = {k: int(rows[k]["n_synth_correct"]) for k in ("BUY", *NOT_LONG)}
+    return DirectionCounts(
+        buy_rose=correct["BUY"],
+        buys=resolved["BUY"],
+        other_rose=sum(resolved[k] - correct[k] for k in NOT_LONG),
+        others=sum(resolved[k] for k in NOT_LONG),
+    )
+
+
+def block_direction() -> DirectionCounts:
+    """The later block's two-by-two table, solved from its published margins and hit rate.
+
+    With h hits, u up calls and r rises among n rows, h = both + (n - u - r + both), so both = (h - n + u + r) / 2.
+    """
+    rows = contract_rows()
+    hits = round(contract_value(rows, "hit rate") * rows["hit rate"][1])
+    n, ups, rises = rows["hit rate"][1], rows["calls up"][1], rows["outcomes up"][1]
+    both, odd = divmod(hits - n + ups + rises, 2)
+    if odd or not 0 <= both <= min(ups, rises):
+        fail("the hit rate, calls up and outcomes up of eval_contract_rows.csv do not fit one table")
+    return DirectionCounts(buy_rose=both, buys=ups, other_rose=rises - both, others=n - ups)
+
+
+@_themed
+def fig_calls_direction() -> Figure:
+    development, block = development_direction(), block_direction()
+    fig = plt.figure(figsize=(9.8, 4.3))
+    card_ground(fig)
+    note_line(fig, "Bars are 95% intervals that assume independent calls, so they are too narrow. No test is claimed.")
+    panel_title(
+        fig, 0.035, "How often the price rose after each call", "a useful caller puts violet to the right of grey"
+    )
+    left = panel(fig, (0.205, 0.19, 0.325, 0.61), "x")
+    samples = (
+        (development, "Development sample", 2.0),
+        (block, "Later block", 0.0),
+    )
+    for counts, name, base in samples:
+        total = counts.buys + counts.others
+        left.text(-0.17, base + 2.02, f"{name}, {total} calls", fontsize=9, color=PALETTE["muted"], clip_on=False)
+        pairs = (
+            (base + 1.35, counts.buy_rose, counts.buys, "after “buy”", role("violet")),
+            (base + 0.65, counts.other_rose, counts.others, "after “sell” or “avoid”", role("grey")),
+        )
+        for y, k, n, label, colour in pairs:
+            low, high = wilson(k, n)
+            interval_dot(left, k / n, low, high, y, colour)
+            left.text(k / n, y + 0.17, f"{percent(k / n)} ({k} of {n})", ha="center", fontsize=9.5, fontweight="bold")
+            left.text(0.075, y, label, ha="right", va="center", fontsize=9.5, clip_on=False)
+    left.set_xlim(0.1, 0.62)
+    left.set_ylim(0.2, 4.2)
+    left.set_yticks([])
+    left.set_xticks([0.2, 0.3, 0.4, 0.5, 0.6])
+    left.xaxis.set_major_formatter(FuncFormatter(percent))
+
+    panel_title(fig, 0.6, "Where the later block lost", "score 0 is no skill, above 0 is skill")
+    right = panel(fig, (0.745, 0.19, 0.22, 0.61), "x")
+    rows = contract_rows()
+    parts = (
+        (3.2, "within-date mean", "picking names\non the same day", role("grey")),
+        (2.2, "between-date mean", "picking which\ndays to say up", role("ruby")),
+        (1.1, "fold-wide mean", "both together", role("grey")),
+    )
+    for y, metric, label, colour in parts:
+        value = contract_value(rows, metric)
+        right.barh(y, value, 0.42, color=colour)
+        right.text(-0.082, y, label, ha="right", va="center", fontsize=9.5, clip_on=False)
+        right.text(max(value, 0) + 0.003, y, f"{value:+.3f}", va="center", fontsize=9.5, fontweight="bold")
+    right.axvline(0, color=PALETTE["dark"], linewidth=1.4)
+    right.set_xlim(-0.078, 0.038)
+    right.set_ylim(0.5, 3.8)
+    right.set_yticks([])
+    right.set_xticks([-0.06, -0.03, 0, 0.03])
+    return fig
+
+
+@_themed
+def fig_calibration() -> Figure:
+    rows = sorted_by_bin(read_rows("eval_calibration.csv"), "conviction_bin")
+    bins = [(bin_key(r["conviction_bin"]), int(r["n_resolved"]), int(r["n_correct"])) for r in rows]
+    shown = [b for b in bins if b[1] >= MIN_N]
+    left_out = [b for b in bins if b[1] < MIN_N]
+    total = sum(n for _, n, _ in bins)
+    crowded = sorted(shown, key=lambda b: -b[1])[:2]
+    fig = plt.figure(figsize=(9.8, 4.1))
+    card_ground(fig)
+    note_line(
+        fig,
+        f"95% intervals assume independent calls. Conviction is a self-rating, not a stated probability. "
+        f"{sum(n for _, n, _ in left_out)} calls at {max(c for c, _, _ in left_out):g} or less are left out.",
+    )
+    where = " or ".join(f"{c:g}" for c, _, _ in sorted(crowded))
+    panel_title(
+        fig,
+        0.035,
+        "Share of calls that were right, by how sure the pipeline said it was",
+        f"{total} resolved development calls; {sum(n for _, n, _ in crowded)} of them sit at {where}",
+    )
+    ax = panel(fig, (0.09, 0.2, 0.87, 0.59), "y")
+    ax.axhline(0.5, color=PALETTE["grey"], linewidth=1.2)
+    ax.text(0.503, 0.508, "coin flip", fontsize=9, color=PALETTE["muted"])
+    ax.plot([0.54, 0.86], [0.54, 0.86], color=PALETTE["grey"], linewidth=2, linestyle=(0, (5, 3)))
+    ax.text(0.735, 0.77, "if confidence\nmatched results", ha="right", fontsize=9.5, color=PALETTE["muted"])
+    for conviction, n, k in shown:
+        low, high = wilson(k, n)
+        ax.plot((conviction, conviction), (low, high), color=role("violet"), linewidth=2, zorder=2)
+        ax.scatter(
+            [conviction], [k / n], s=110, color=role("violet"), edgecolors=PALETTE["card"], linewidths=1.5, zorder=3
+        )
+        label = f"{percent(k / n)} right\n{k} of {n}"
+        ax.text(conviction + 0.012, k / n, label, va="center", fontsize=9.5, fontweight="bold")
+    surest, n, k = shown[-1]
+    beside = surest - 0.012
+    ax.plot((beside, beside), (k / n, surest - 0.012), color=role("ruby"), linewidth=1.8)
+    for y in (k / n, surest - 0.012):
+        ax.plot((beside - 0.004, beside + 0.004), (y, y), color=role("ruby"), linewidth=1.8)
+    ax.text(
+        surest + 0.012, 0.67, "the surest calls\nhad the widest gap", fontsize=9.5, fontweight="bold",
+        color=role("ruby"), va="center",
+    )  # fmt: skip
+    ax.set_xlim(0.5, 0.96)
+    ax.set_ylim(0.22, 0.9)
+    ax.set_xticks([c for c, _, _ in shown], [f"said {c:.1f}" for c, _, _ in shown])
+    ax.set_yticks([0.3, 0.5, 0.7, 0.9])
+    ax.yaxis.set_major_formatter(FuncFormatter(percent))
+    return fig
+
+
+@dataclass(frozen=True)
+class ControlFit:
+    signal: float
+    passed: bool
+    score: float
+    accuracy: float
+
+
+def control_fits() -> list[ControlFit]:
+    return [
+        ControlFit(
+            signal=float(r["signal"]),
+            passed=r["gate_passed"] == "True",
+            score=float(r["cv_f1_mean"]),
+            accuracy=float(r["model_balanced_accuracy"]),
+        )
+        for r in read_rows("detection_curve_v3.csv")
+    ]
+
+
+SCORE_STEP = 0.05
+
+
+def score_bin(score: float) -> int:
+    """The number of 0.05 steps nearest to a gate score, the grouping eval_ml_gate.csv publishes."""
+    return math.floor(score / SCORE_STEP + 0.5)
+
+
+@dataclass(frozen=True)
+class ScoreShares:
+    shares: dict[int, float]
+    mean: float
+    count: int
+
+
+def noise_and_live_scores() -> tuple[ScoreShares, ScoreShares, ScoreShares]:
+    """Gate scores of the no-signal control fits, the recorded real rows and the strongest-signal control fits.
+
+    The recorded rows are published by bin, so their mean is the mean of the bin centres.
+    """
+    fits = control_fits()
+    ends = []
+    for signal in (min(SIGNALS), max(SIGNALS)):
+        scores = [f.score for f in fits if math.isclose(f.signal, signal)]
+        steps = [score_bin(s) for s in scores]
+        shares = {step: steps.count(step) / len(steps) for step in sorted(set(steps))}
+        ends.append(ScoreShares(shares, statistics.fmean(scores), len(scores)))
+    counts = {score_bin(float(r["cv_f1_bin"])): int(r["n_rows"]) for r in read_rows("eval_ml_gate.csv")}
+    total = sum(counts.values())
+    mean = sum(step * SCORE_STEP * n for step, n in counts.items()) / total
+    return ends[0], ScoreShares({s: n / total for s, n in counts.items()}, mean, total), ends[1]
+
+
+@_themed
+def fig_gate_scores() -> Figure:
+    noise, live, strong = noise_and_live_scores()
+    fig = plt.figure(figsize=(9.8, 4.7))
+    card_ground(fig)
+    note_line(
+        fig,
+        f"Scores grouped to the nearest {SCORE_STEP:.2f}. Real rows repeat the same tickers daily, "
+        f"so {live.count:,} is not {live.count:,} separate looks.",
+    )
+    panel_title(
+        fig,
+        0.035,
+        "The model’s cross-validation score, before any call is made",
+        "bars show the share of fits at each score; triangles mark the average",
+    )
+    rows = (
+        ("Pure noise", f"synthetic, {noise.count} fits", noise, role("grey")),
+        ("Real prices", f"{live.count:,} ticker-days", live, role("emerald")),
+        ("Strong planted signal", f"synthetic, {strong.count} fits", strong, role("cyan")),
+    )
+    for i, (name, sub, scores, colour) in enumerate(rows):
+        ax = panel(fig, (0.27, 0.65 - 0.22 * i, 0.69, 0.175))
+        ax.bar([s * SCORE_STEP for s in scores.shares], list(scores.shares.values()), 0.04, color=colour)
+        ax.set_xlim(0.22, 0.73)
+        ax.set_ylim(0, 0.42)
+        ax.set_yticks([])
+        ax.axvline(CV_F1_MEAN_MINIMUM, color=PALETTE["dark"], linewidth=1.4)
+        ax.scatter([scores.mean], [0], marker="^", s=80, color=PALETTE["dark"], clip_on=False, zorder=5)
+        ax.text(0.725, 0.2, f"average {scores.mean:.2f}", ha="right", fontsize=9.5, fontweight="bold")
+        ax.text(-0.3406, 0.6, name, transform=ax.transAxes, fontsize=10.5, fontweight="bold")
+        ax.text(-0.3406, 0.28, sub, transform=ax.transAxes, fontsize=9.5, color=PALETTE["muted"])
+        ax.set_xticks([0.3, 0.4, 0.5, 0.6, 0.7] if i == 2 else [])
+        if i == 0:
+            ax.text(CV_F1_MEAN_MINIMUM + 0.006, 0.37, f"the gate’s minimum, {CV_F1_MEAN_MINIMUM:.2f}", fontsize=9)
+    return fig
+
+
+def passed_and_refused(signal: float) -> tuple[list[float], list[float]]:
+    """Balanced accuracy on new data of the fits the gate passed and of those it refused, at one strength."""
+    fits = [f for f in control_fits() if math.isclose(f.signal, signal)]
+    return [f.accuracy for f in fits if f.passed], [f.accuracy for f in fits if not f.passed]
+
+
+@_themed
+def fig_gate_pass_refuse() -> Figure:
+    fig = plt.figure(figsize=(9.8, 4.1))
+    card_ground(fig)
+    seeds = {p.seeds for p in v3_points()}
+    note_line(fig, f"Synthetic control v3, {max(seeds)} fits per strength. 95% t intervals.")
+    panel_title(
+        fig,
+        0.035,
+        "Accuracy on new data: fits the gate passed against fits it refused",
+        "a useful gate puts green to the right of grey",
+    )
+    ax = panel(fig, (0.165, 0.17, 0.795, 0.6), "x")
+    for base, signal, name in zip((4.9, 2.9, 0.9), SIGNALS, ("no signal", "weak signal", "strong signal"), strict=True):
+        ax.text(0.352, base, name, ha="right", va="center", fontsize=10.5, fontweight="bold", clip_on=False)
+        passed, refused = passed_and_refused(signal)
+        for y, values, colour, label in (
+            (base + 0.42, passed, role("emerald"), "passed"),
+            (base - 0.42, refused, role("grey"), "refused"),
+        ):
+            mean, low, high = t_interval(values)
+            ax.scatter(values, [y] * len(values), s=16, color=colour, alpha=0.35, linewidths=0)
+            interval_dot(ax, mean, low, high, y, colour)
+            ax.text(0.785, y, f"{label} {len(values)}: {mean:.3f}", va="center", fontsize=9.5, fontweight="bold")
+    ax.axvline(0.5, color=PALETTE["dark"], linewidth=1.2)
+    ax.text(0.5, 6.02, "coin flip", ha="center", fontsize=9, color=PALETTE["muted"])
+    ax.set_xlim(0.36, 0.92)
+    ax.set_ylim(-0.1, 5.95)
+    ax.set_yticks([])
+    ax.set_xticks([0.4, 0.5, 0.6, 0.7])
+    ax.xaxis.set_major_formatter(FuncFormatter(percent))
+    return fig
+
+
+def stuck_and_all() -> tuple[int, int]:
+    """Control fits whose balanced accuracy is exactly one half, and all control fits."""
+    fits = control_fits()
+    return sum(1 for f in fits if f.accuracy == 0.5), len(fits)
+
+
+@_themed
+def fig_stuck_fits() -> Figure:
+    stuck, total = stuck_and_all()
+    others: dict[int, int] = {}
+    for fit in control_fits():
+        if fit.accuracy != 0.5:
+            step = math.floor(100 * fit.accuracy + 0.5)
+            others[step] = others.get(step, 0) + 1
+    low, high = wilson(stuck, total)
+    fig = plt.figure(figsize=(9.8, 4.1))
+    card_ground(fig)
+    note_line(
+        fig,
+        f"Synthetic control v3, all {total} fits ({len(SIGNALS)} signal strengths, {total // len(SIGNALS)} seeds each). "
+        "The interval assumes independent fits.",
+    )
+    panel_title(
+        fig,
+        0.035,
+        "Accuracy on new data, one count per fitted model",
+        "balanced accuracy, where 50% is a coin flip",
+    )
+    ax = panel(fig, (0.07, 0.19, 0.89, 0.6), "y")
+    steps = sorted(others)
+    ax.bar([s / 100 for s in steps], [others[s] for s in steps], 0.008, color=role("grey"))
+    ax.bar([0.5], [stuck], 0.008, bottom=[others.get(50, 0) + 0.4], color=role("ruby"))
+    ground = {"boxstyle": "square,pad=0.15", "fc": PALETTE["card"], "ec": "none"}
+    ax.text(
+        0.512, 34.7, f"{stuck} of {total} fits score exactly 50%", fontsize=11, fontweight="bold", color=role("ruby"),
+        va="center", bbox=ground,
+    )  # fmt: skip
+    explanation = (
+        f"{percent(stuck / total)} of fits (95% interval {percent(low)} to {percent(high)}). "
+        "A model that gives the\nsame answer every day always lands here."
+    )
+    ax.text(0.512, 26, explanation, fontsize=9.5, va="center", bbox=ground)
+    ax.set_xlim(0.36, 0.78)
+    ax.set_ylim(0, 1.04 * (stuck + others.get(50, 0)))
+    ax.set_yticks([0, 10, 20, 30, 40])
+    ax.set_xticks([0.4, 0.5, 0.6, 0.7])
+    ax.xaxis.set_major_formatter(FuncFormatter(percent))
+    return fig
+
+
+@dataclass(frozen=True)
+class SupplierDay:
+    day: date
+    free: int
+    paid: int
+    outcome: str  # "finished", "failed" or "no record"
+
+
+def supplier_days() -> tuple[list[SupplierDay], date]:
+    """Every weekday from the first to the last scheduled run, and the last day on which NVIDIA served a call."""
+    calls: dict[date, dict[str, int]] = {}
+    for line in (DATA_DIR / "llm_usage.jsonl").read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            run = json.loads(line)
+            served = calls.setdefault(date.fromisoformat(run["ts"][:10]), {})
+            for entry in run["by_model"]:
+                served[entry["provider"]] = served.get(entry["provider"], 0) + int(entry["calls"])
+    history = {date.fromisoformat(r["run_date"]): r["exit_code"].strip() for r in read_rows("run_history.csv")}
+    first_free = FREE_PROVIDERS[0][0]
+    last_served = max(day for day, served in calls.items() if served.get(first_free))
+    days = []
+    for ordinal in range(min(history).toordinal(), max(history).toordinal() + 1):
+        day = date.fromordinal(ordinal)
+        if day.weekday() < 5:
+            served = calls.get(day, {})
+            paid = served.get(PAID_PROVIDER, 0)
+            outcome = "no record" if day not in history else "finished" if history[day] == "0" else "failed"
+            days.append(SupplierDay(day, sum(served.values()) - paid, paid, outcome))
+    return days, last_served
+
+
+def paid_share(days: list[SupplierDay]) -> float:
+    return sum(d.paid for d in days) / sum(d.paid + d.free for d in days)
+
+
+@_themed
+def fig_supplier_change() -> Figure:
+    days, last_served = supplier_days()
+    before, after = [d for d in days if d.day <= last_served], [d for d in days if d.day > last_served]
+    xs = list(range(len(days)))
+    fig = plt.figure(figsize=(9.8, 4.9))
+    card_ground(fig)
+    note_line(
+        fig, "No run is assumed scheduled at weekends. Failed runs wrote no usage, so their calls are in no total."
+    )
+    span = f"{days[0].day.day} {days[0].day:%B} to {days[-1].day.day} {days[-1].day:%B %Y}"
+    panel_title(
+        fig,
+        0.035,
+        "Model calls per finished run, by who served them",
+        f"{len(days)} weekdays, {span}; lower part free, upper part the paid fallback",
+    )
+    ax = panel(fig, (0.07, 0.34, 0.89, 0.46), "y")
+    ax.bar(xs, [d.free for d in days], 0.72, color=role("cyan"))
+    paid = [(x, d) for x, d in zip(xs, days, strict=True) if d.paid]
+    ax.bar(
+        [x for x, _ in paid], [d.paid for _, d in paid], 0.72, bottom=[d.free + 4 for _, d in paid], color=role("amber")
+    )
+    cut = len(before) - 0.5
+    ax.axvline(cut, color=PALETTE["dark"], linewidth=1.4, linestyle=(0, (4, 3)))
+    for x, side, text, colour in (
+        (cut - 0.4, "right", f"NVIDIA serves: paid share {percent(paid_share(before))}", role("cyan")),
+        (cut + 0.4, "left", f"NVIDIA gone: paid share {percent(paid_share(after))}", role("amber")),
+    ):
+        ax.text(x, 432, text, ha=side, fontsize=10, fontweight="bold", color=colour)
+    first = next(d.day for d in days if d.free)
+    ax.text(
+        1.25, 175, f"usage ledger\nstarts {first.day} {first:%b}", ha="center", fontsize=8.5, color=PALETTE["muted"]
+    )
+    ax.set_xlim(-0.8, len(days) - 0.2)
+    ax.set_ylim(0, 480)
+    ax.set_xticks([])
+    ax.set_yticks([0, 200, 400])
+
+    strip = panel(fig, (0.07, 0.155, 0.89, 0.1))
+    marks: tuple[tuple[str, str, dict[str, object]], ...] = (
+        ("finished", "finished", {"marker": "s", "s": 62, "color": PALETTE["gap"], "linewidths": 0}),
+        ("failed", "failed or cut off", {"marker": "X", "s": 80, "color": role("ruby"), "linewidths": 0}),
+        (
+            "no record",
+            "weekdays with no record at all",
+            {"marker": "s", "s": 50, "facecolors": "none", "edgecolors": role("ruby"), "linewidths": 1.6},
+        ),
+    )
+    key = panel(fig, (0.07, 0.265, 0.89, 0.055))
+    key.axis("off")
+    key.set_xlim(0, 1)
+    key.set_ylim(0, 1)
+    key.text(0, 0.5, "Run outcome:", fontsize=9.5, va="center")
+    for x, (outcome, label, style) in zip((0.16, 0.32, 0.53), marks, strict=True):
+        at = [i for i, d in enumerate(days) if d.outcome == outcome]
+        strip.scatter(at, [0.72] * len(at), **style)
+        key.scatter([x], [0.5], **style)
+        key.text(x + 0.018, 0.5, f"{len(at)} {label}", fontsize=9.5, va="center", fontweight="bold")
+    strip.set_xlim(-0.8, len(days) - 0.2)
+    strip.set_ylim(0.2, 1.2)
+    strip.set_yticks([])
+    strip.spines["bottom"].set_visible(False)
+    mondays = [i for i, d in enumerate(days) if d.day.weekday() == 0]
+    strip.set_xticks(mondays, [f"{days[i].day.day} {days[i].day:%b}" for i in mondays])
+    return fig
+
+
+FAULT_PATTERNS = {
+    "rows": r"development fold ([\d,]+) rows over",
+    "non-session day": r"(\d+) rows on a non-session brief date",
+    "stored twice": r"\d+ duplicate ticker-session groups \((\d+) rows\)",
+    "wrong resolution day": r"(\d+) with a resolution date other than 5 sessions on",
+    "unresolvable": r"\(\d+ rows\), (\d+) UNRESOLVABLE",
+}
+
+
+def contract_faults(text: str) -> dict[str, int]:
+    """The development fold's row and fault counts, read from section 1 of the evaluation contract."""
+    counts = {}
+    for name, pattern in FAULT_PATTERNS.items():
+        found = re.findall(pattern, text)
+        if len(found) != 1:
+            fail(f"the evaluation contract states the count '{name}' {len(found)} times, expected once")
+        counts[name] = int(found[0].replace(",", ""))
+    return counts
+
+
+def fault_shares() -> list[tuple[str, int, int, int, int]]:
+    """Per fault: label, development count and rows, later-block count and rows."""
+    if not CONTRACT_FILE.is_file():
+        fail(f"missing {CONTRACT_FILE.relative_to(ROOT).as_posix()}")
+    old = contract_faults(CONTRACT_FILE.read_text(encoding="utf-8"))
+    new = {metric: n for metric, (_, n) in contract_rows().items()}
+    pairs = (
+        ("Dated on a day the\nmarket was closed", "non-session day", "non_session_brief_date"),
+        ("Same stock and day\nstored twice", "stored twice", "duplicate_rows"),
+        ("Scored on the\nwrong day", "wrong resolution day", "resolution_not_5_sessions"),
+        ("Never got a\nusable outcome", "unresolvable", "unresolvable"),
+    )
+    return [(label, old[a], old["rows"], new[b], new["rows"]) for label, a, b in pairs]
+
+
+@_themed
+def fig_data_faults() -> Figure:
+    faults = fault_shares()
+    fig = plt.figure(figsize=(9.8, 4.3))
+    card_ground(fig)
+    note_line(
+        fig, "Counts from the evaluation contract and its scored rows, not a sample. One row can carry several faults."
+    )
+    panel_title(
+        fig,
+        0.035,
+        "Share of stored rows with each fault, before and after",
+        f"grey: development store, {faults[0][2]:,} rows; coloured: the later block, {faults[0][4]} rows",
+    )
+    ax = panel(fig, (0.21, 0.16, 0.74, 0.63), "x")
+    for y, (label, old, old_rows, new, new_rows) in zip(range(len(faults) - 1, -1, -1), faults, strict=True):
+        start, end = old / old_rows, new / new_rows
+        better = end < start
+        colour = role("emerald" if better else "ruby")
+        ax.plot((start, end), (y, y), color=colour, linewidth=2.2, zorder=2)
+        ax.scatter([start], [y], s=105, color=role("grey"), zorder=3)
+        ax.scatter([end], [y], s=105, color=colour, zorder=3)
+        ax.text(-0.02, y, label, ha="right", va="center", fontsize=9.5, clip_on=False)
+        old_text, new_text = f"{percent(start)} ({old})", f"{percent(end)} ({new})"
+        ax.text(
+            start + (0.007 if better else -0.007),
+            y,
+            old_text,
+            ha="left" if better else "right",
+            va="center",
+            fontsize=9.5,
+        )
+        ax.text(
+            end + (0.004 if better else 0.007), y + (0.2 if better else 0), new_text, va="center", fontsize=9.5,
+            fontweight="bold", color=colour,
+        )  # fmt: skip
+    ax.set_xlim(-0.008, 0.33)
+    ax.set_ylim(-0.5, 3.5)
+    ax.set_yticks([])
+    ax.set_xticks([0, 0.1, 0.2, 0.3])
+    ax.xaxis.set_major_formatter(FuncFormatter(percent))
+    return fig
+
+
+# --- what the model learns from: eight charts on data explored before the 0.5.0 bench ---
+
+OLD_PRICES = "Real prices, 2015 to 2022, names chosen in 2026, so failed companies are missing."
+SYNTHETIC = "Synthetic data with a planted signal, 8 universes of 25 tickers, seeds 6000 to 6007."
+
+
+def explored(name: str, **match: str) -> list[dict[str, str]]:
+    """Rows of docs/data/explore_<name>.csv whose columns equal `match`."""
+    path = DATA_DIR / f"explore_{name}.csv"
+    if not path.is_file():
+        fail(f"missing data file {path.relative_to(ROOT).as_posix()}")
+    rows = csv.DictReader(path.read_text(encoding="utf-8").splitlines())
+    found = [r for r in rows if all(r[k] == v for k, v in match.items())]
+    if not found:
+        fail(f"{path.name} has no row for {match}")
+    return found
+
+
+def numbers(rows: list[dict[str, str]], column: str) -> list[float]:
+    return [float(r[column]) for r in rows]
+
+
+@_themed
+def fig_real_models() -> Figure:
+    fig = plt.figure(figsize=(9.8, 4.4))
+    card_ground(fig)
+    note_line(fig, f"{OLD_PRICES} Mid-2018 on. Used to choose settings, so not a test.")
+    panel_title(fig, 0.035, "Gain over always quoting the past up-rate", "log loss; left of the line is worse")
+    left = panel(fig, (0.235, 0.17, 0.3, 0.63), "x")
+    left.axvline(0, color=PALETTE["dark"], linewidth=1.4)
+    for i, row in enumerate(explored("real_models")):
+        gain = float(row["gain_over_up_rate"])
+        colour = role("ruby" if i == 0 else "violet")
+        interval_dot(left, gain, float(row["interval_low"]), float(row["interval_high"]), -i, colour)
+        left.text(-0.112, -i, row["model"], ha="right", va="center", fontsize=9.5, clip_on=False)
+        side = "center" if i == 0 else "right"
+        left.text(gain, 0.2 - i, f"{gain:+.3f}", ha=side, fontsize=9.5, fontweight="bold")
+    left.set_xlim(-0.108, 0.015)
+    left.set_ylim(-3.5, 0.6)
+    left.set_yticks([])
+    left.set_xticks([-0.1, -0.05, 0])
+
+    panel_title(fig, 0.6, "What the model said, and what happened", "share of prices that rose")
+    right = panel(fig, (0.65, 0.17, 0.31, 0.63), "y")
+    bands = explored("real_bands")
+    right.plot((0.1, 0.9), (0.1, 0.9), color=role("grey"), linewidth=1.4, linestyle=(0, (5, 3)))
+    said, rose = numbers(bands, "mean_prob"), numbers(bands, "up_rate")
+    right.plot(said, rose, color=role("ruby"), linewidth=2, marker="o", markersize=8)
+    right.text(0.66, 0.76, "if it were right", ha="right", fontsize=9.5, color=PALETTE["muted"])
+    right.text(0.17, 0.57, "what happened", fontsize=9.5, fontweight="bold")
+    right.set_xlabel("the model's up probability", fontsize=9.5)
+    right.set_xlim(0.1, 0.9)
+    right.set_ylim(0.1, 0.9)
+    for axis in (right.xaxis, right.yaxis):
+        axis.set_ticks([0.2, 0.4, 0.6, 0.8])
+        axis.set_major_formatter(FuncFormatter(percent))
+    return fig
+
+
+@_themed
+def fig_price_level() -> Figure:
+    fig = plt.figure(figsize=(9.8, 3.7))
+    card_ground(fig)
+    note_line(fig, "Closing prices of 50 names, May to 3 November 2026, frozen copy. Days shuffled 40 times.")
+    for x, days, heading, colour in (
+        (0.05, "real order", "Real order of days", role("violet")),
+        (0.54, "shuffled", "Days shuffled, nothing left to predict", role("grey")),
+    ):
+        rows = explored("price_level", days=days)
+        negative, mean = float(rows[0]["share_negative"]), float(rows[0]["mean"])
+        panel_title(fig, x - 0.015, heading, f"{percent(negative)} of the correlations are negative, mean {mean:.2f}")
+        ax = panel(fig, (x, 0.24, 0.41, 0.5))
+        middles = [(float(r["low"]) + float(r["high"])) / 2 for r in rows]
+        ax.bar(middles, [int(r["count"]) / int(r["total"]) for r in rows], 0.072, color=colour)
+        ax.axvline(0, color=PALETTE["dark"], linewidth=1.4)
+        ax.set_xlim(-0.8, 0.4)
+        ax.set_ylim(0, 0.36)
+        ax.set_yticks([])
+        ax.set_xticks([-0.8, -0.4, 0, 0.4])
+        ax.set_xlabel("price level against the next five sessions, within a name", fontsize=9)
+    return fig
+
+
+@_themed
+def fig_signal_years() -> Figure:
+    fig = plt.figure(figsize=(9.8, 4.0))
+    card_ground(fig)
+    note_line(fig, f"{OLD_PRICES} 95% intervals use blocks of 20 sessions.")
+    panel_title(
+        fig, 0.035, "Five signals, by period", "rank correlation with the next five-session price change, across names"
+    )
+    ax = panel(fig, (0.255, 0.13, 0.49, 0.58))
+    side = panel(fig, (0.78, 0.13, 0.185, 0.58), "x")
+    rows = explored("signal_years")
+    signals = list(dict.fromkeys(r["signal"] for r in rows))
+    periods = [r["period"] for r in rows if r["signal"] == signals[0]][:-1]
+    for i, signal in enumerate(signals):
+        *cells, whole = (r for r in rows if r["signal"] == signal)
+        ax.text(
+            -0.65, -i, signal.replace("return,", "price change,"), ha="right", va="center", fontsize=9.5, clip_on=False
+        )
+        for j, value in enumerate(numbers(cells, "rank_correlation")):
+            x = j + (0.12 if j else 0)
+            colour = role("amber" if value < 0 else "violet")
+            strength = 0.55 * min(abs(value) / 0.16, 1.0)
+            ax.add_patch(plt.Rectangle((x - 0.47, -i - 0.45), 0.94, 0.9, color=colour, alpha=strength, lw=0))
+            ax.text(
+                x, -i, f"{round(value, 2) + 0.0:+.2f}".replace("+0.00", "0.00"), ha="center", va="center", fontsize=9.5
+            )
+        mid, low, high = (float(whole[k]) for k in ("rank_correlation", "interval_low", "interval_high"))
+        interval_dot(side, mid, low, high, -i, role("grey"))
+    for j, period in enumerate(periods):
+        label = period.replace(" to ", " to\n").replace(" 2026", "\n2026")
+        ax.text(j + (0.12 if j else 0), 0.55, label, ha="center", va="bottom", fontsize=9, clip_on=False)
+    side.text(0, 0.55, "2016 to 2022\n95% interval", ha="center", va="bottom", fontsize=9, clip_on=False)
+    side.axvline(0, color=PALETTE["dark"], linewidth=1.4)
+    ax.set_xlim(-0.6, len(periods) - 0.3)
+    side.set_xlim(-0.15, 0.15)
+    side.set_xticks([-0.1, 0, 0.1])
+    ax.set_xticks([])
+    for each in (ax, side):
+        each.set_ylim(-len(signals) + 0.5, 0.5)
+        each.set_yticks([])
+    return fig
+
+
+@_themed
+def fig_rough_markets() -> Figure:
+    fig = plt.figure(figsize=(9.8, 4.3))
+    card_ground(fig)
+    note_line(fig, f"{OLD_PRICES} One of 33 looks, so a lead to test.")
+    panel_title(fig, 0.035, "By recent market volatility", "below zero, last week's losers bounce back")
+    panel_title(fig, 0.56, "Rougher half of days, by year", "years with at least 15 such days")
+    left = panel(fig, (0.075, 0.19, 0.42, 0.59), "y")
+    for i, row in enumerate(explored("rough_markets", split="volatility fifth")):
+        mid, low, high = (float(row[k]) for k in ("rank_correlation", "interval_low", "interval_high"))
+        colour = role("amber" if high < 0 else "grey")
+        left.plot((i, i), (low, high), color=colour, linewidth=2, solid_capstyle="round")
+        left.scatter([i], [mid], s=95, color=colour, edgecolors=PALETTE["card"], linewidths=1.5, zorder=3)
+        left.text(i + 0.13, mid, f"{mid:+.3f}", va="center", fontsize=9.5)
+    left.set_xlim(-0.4, 4.7)
+    left.set_xticks(range(5), ["calmest\nfifth", "", "middle", "", "roughest\nfifth"])
+    right = panel(fig, (0.6, 0.19, 0.365, 0.59), "y")
+    years = explored("rough_markets", split="rougher half of days")
+    right.bar([int(r["group"]) for r in years], numbers(years, "rank_correlation"), 0.62, color=role("amber"))
+    right.set_xticks([int(r["group"]) for r in years])
+    for ax in (left, right):
+        ax.axhline(0, color=PALETTE["dark"], linewidth=1.4)
+        ax.set_ylim(-0.125, 0.085)
+        ax.set_yticks([-0.1, -0.05, 0, 0.05])
+    return fig
+
+
+@_themed
+def fig_feature_drift() -> Figure:
+    fig = plt.figure(figsize=(9.8, 4.6))
+    card_ground(fig)
+    note_line(
+        fig,
+        "Real prices, 2015 to 2022, 36 names, windows of 640 sessions. Shuffled twice. 19 other raw columns are not drawn.",
+    )
+    for x, days, heading in (
+        (0.075, "real order", "Real order of days"),
+        (0.56, "shuffled", "Days shuffled, nothing to find"),
+    ):
+        panel_title(fig, x - 0.04, heading, "apparent strength of a feature, sign ignored")
+        ax = panel(fig, (x, 0.2, 0.4, 0.59), "y")
+        for kind, colour, marker in (("raw level", role("amber"), "s"), ("scale-free", role("violet"), "o")):
+            rows = explored("drift", days=days, kind=kind)
+            strength = [abs(v) for v in numbers(rows, "rank_correlation")]
+            ax.scatter(
+                numbers(rows, "drift"), strength, s=55, color=colour, marker=marker, edgecolors=PALETTE["card"],
+                label={"raw level": "raw price and volume levels", "scale-free": "scale-free versions"}[kind],
+            )  # fmt: skip
+        ax.set_xlim(0, 1.95)
+        ax.set_ylim(0, 0.2)
+        ax.set_yticks([0.05, 0.1, 0.15])
+        ax.set_xlabel("drift out of the training range, in standard deviations", fontsize=9)
+        if x < 0.1:
+            ax.legend(loc="upper left", fontsize=9, frameon=False, borderaxespad=0)
+    return fig
+
+
+@_themed
+def fig_breadth() -> Figure:
+    rows = explored("breadth")
+    share, names = numbers(rows, "share_up"), int(rows[0]["names"])
+    mean = statistics.fmean(share)
+    half = Z95 * math.sqrt(0.25 / names)
+    outside = sum(abs(s - mean) > half for s in share) / len(share)
+    fig = plt.figure(figsize=(9.8, 3.9))
+    card_ground(fig)
+    note_line(fig, f"Closing prices of {names} names, May to 3 November 2026, frozen copy.")
+    panel_title(
+        fig, 0.035, f"Share of {names} names up five sessions later, by start date",
+        f"grey: where 95% of days would fall if names were independent; {percent(outside)} of days fall outside",
+    )  # fmt: skip
+    ax = panel(fig, (0.075, 0.17, 0.89, 0.61), "y")
+    ax.axhspan(mean - half, mean + half, color=PALETTE["gap"], alpha=0.6, linewidth=0)
+    ax.plot(range(1, len(share) + 1), share, color=role("violet"), linewidth=2)
+    for pick in (max, min):
+        at = share.index(pick(share))
+        ax.scatter([at + 1], [share[at]], s=50, color=role("violet"), zorder=3)
+        ax.text(
+            at + 1,
+            share[at] + (0.04 if pick is max else -0.045),
+            percent(share[at]),
+            ha="center",
+            va="center",
+            fontsize=9.5,
+            fontweight="bold",
+        )
+    starts = [i for i, r in enumerate(rows) if i == 0 or r["month"] != rows[i - 1]["month"]]
+    ax.set_xticks(
+        [i + 1 for i in starts], [date.fromisoformat(f"{rows[i]['month']}-01").strftime("%b") for i in starts]
+    )
+    ax.set_ylim(0.05, 0.93)
+    ax.set_yticks([0.2, 0.4, 0.6, 0.8])
+    ax.yaxis.set_major_formatter(FuncFormatter(percent))
+    return fig
+
+
+@_themed
+def fig_certainty() -> Figure:
+    rows = explored("certainty")
+    total = sum(int(r["rows"]) for r in rows)
+    fig = plt.figure(figsize=(9.8, 4.3))
+    card_ground(fig)
+    note_line(
+        fig, f"{total} resolved recorded rows, frozen copy, from 22 names on 41 dates, so they are not independent."
+    )
+    panel_title(
+        fig, 0.035, "The model's own up probability, and how often the price then rose",
+        "diamond: what the model said before calibration; dot: what happened",
+    )  # fmt: skip
+    ax = panel(fig, (0.075, 0.15, 0.89, 0.63), "y")
+    for i, row in enumerate(rows):
+        said, rose, n = float(row["mean_prob"]), int(row["rose"]), int(row["rows"])
+        ax.plot((i, i), (said, rose / n), color=PALETTE["gap"], linewidth=5, solid_capstyle="round", zorder=1)
+        ax.scatter([i], [said], s=95, color=role("amber"), marker="D", zorder=3)
+        ax.scatter([i], [rose / n], s=120, color=role("violet"), zorder=3)
+        near = abs(said - rose / n) <= 0.07
+        shift = (0.075 if said > rose / n else -0.075) if near else 0
+        ax.text(i + 0.13, rose / n, f"rose {rose} of {n}", va="center", fontsize=9.5, fontweight="bold")
+        ax.text(i + 0.13, said + shift, f"said {percent(said)}", va="center", fontsize=9.5, color=PALETTE["muted"])
+    ax.set_xlim(-0.4, 5.9)
+    ax.set_ylim(-0.06, 1.1)
+    ax.set_xticks(range(6), ["under 5%", "5 to 20%", "20 to 50%", "50 to 80%", "80 to 95%", "over 95%"])
+    ax.set_yticks([0, 0.25, 0.5, 0.75, 1])
+    ax.yaxis.set_major_formatter(FuncFormatter(percent))
+    return fig
+
+
+@_themed
+def fig_memorising() -> Figure:
+    fig = plt.figure(figsize=(9.8, 4.5))
+    card_ground(fig)
+    note_line(fig, f"{SYNTHETIC} Before calibration.")
+    panel_title(fig, 0.035, "Growing one ticker's trees", "log loss; dashed: always quoting the past up-rate")
+    panel_title(fig, 0.54, "More rows, then rows shared across names", "log loss on new rows, 200 trees or 37 columns")
+    base = 0.6937
+    left = panel(fig, (0.075, 0.19, 0.4, 0.59), "y")
+    trees = explored("memory", panel="trees")
+    x = [int(r["step"]) for r in trees]
+    for column, colour, name in (("new_loss", role("ruby"), "new rows"), ("train_loss", role("grey"), "training rows")):
+        y = numbers(trees, column)
+        left.plot(x, y, color=colour, linewidth=2)
+        left.scatter([x[-1]], [y[-1]], s=60, color=colour, zorder=3)
+        left.text(x[-1], y[-1] + 0.05, f"{name} {y[-1]:.2f}", ha="right", fontsize=9.5, fontweight="bold")
+    left.set_xscale("log")
+    left.set_xlim(1, 260)
+    left.set_ylim(0, 1.5)
+    left.set_xticks([1, 10, 50, 200], ["1", "10", "50", "200"])
+    left.minorticks_off()
+    left.set_yticks([0, 0.5, 1])
+    left.set_xlabel("trees (the released model has 200)", fontsize=9)
+    right = panel(fig, (0.58, 0.19, 0.385, 0.59), "y")
+    top = 2.7
+    for model, name, colour, marker in (
+        ("lgbm", "LightGBM", role("ruby"), "o"),
+        ("logistic", "logistic", role("violet"), "s"),
+    ):
+        rows = explored("memory", panel="rows", model=model)
+        values = numbers(rows, "new_loss")
+        right.plot(
+            range(len(rows)), [min(v, top - 0.1) for v in values], color=colour, linewidth=2, marker=marker,
+            markersize=7, label=name,
+        )  # fmt: skip
+        if values[0] > top:
+            right.text(0.13, top - 0.12, f"{values[0]:.2f}, off the scale", va="center", fontsize=9)
+    steps = [r["step"].replace(" ", "\n") for r in rows]
+    right.set_xticks(range(len(steps)), steps)
+    right.set_xlim(-0.3, 5.3)
+    right.set_ylim(0.4, top)
+    right.set_yticks([0.5, 1, 1.5, 2, 2.5])
+    right.axvspan(3.5, 5.3, color=PALETTE["gap"], alpha=0.35, linewidth=0)
+    right.legend(loc="center right", bbox_to_anchor=(1, 0.62), fontsize=9.5, frameon=False)
+    for ax in (left, right):
+        ax.axhline(base, color=PALETTE["dark"], linewidth=1.2, linestyle=(0, (5, 3)))
+    return fig
+
+
+LADDER: tuple[tuple[str, str], ...] = (
+    ("blend-v1", "Released blend"),
+    ("pooled-lgbm", "Pooled LightGBM"),
+    ("panel-raw", "New recipe, raw features"),
+    ("panel-common", "Scale-free, one strength"),
+    ("panel-v1", "panel-v1"),
+)
+
+
+def universe_gains(cell: str, arm: str) -> list[float]:
+    """Log loss of the past up-rate minus that of `arm`, one number per synthetic universe."""
+    path = DATA_DIR / "panel_universes.csv"
+    if not path.is_file():
+        fail(f"missing data file {path.relative_to(ROOT).as_posix()}")
+    rows = [r for r in csv.DictReader(path.read_text(encoding="utf-8").splitlines()) if r["cell"] == cell]
+    loss = {(r["arm"], r["universe"]): float(r["log_loss"]) for r in rows}
+    found = sorted(u for a, u in loss if a == arm)
+    if not found:
+        fail(f"panel_universes.csv has no row for {arm} in the cell {cell}")
+    return [loss["up-rate", u] - loss[arm, u] for u in found]
+
+
+@_themed
+def fig_model_ladder() -> Figure:
+    fig = plt.figure(figsize=(9.8, 4.5))
+    card_ground(fig)
+    fig.text(
+        0.035, 0.14 / 4.5, "Registered run, seeds 7000 to 7019. Small dots: one universe of 25 tickers. Large dots: mean.",
+        fontsize=8.5, color=PALETTE["muted"],
+    )  # fmt: skip
+    panel_title(fig, 0.035, "A signal in every ticker", "gain in log loss over the past up-rate")
+    panel_title(fig, 0.63, "Nothing to find", "same gain, finer scale; zero is the best to expect")
+    axes = (panel(fig, (0.235, 0.17, 0.35, 0.61), "x"), panel(fig, (0.63, 0.17, 0.335, 0.61), "x"))
+    for ax, cell in zip(axes, ("everywhere", "none"), strict=True):
+        ax.axvline(0, color=PALETTE["dark"], linewidth=1.4)
+        for i, (arm, name) in enumerate(LADDER):
+            colour = role("ruby" if arm == "blend-v1" else "violet" if arm == "panel-v1" else "grey")
+            gains = universe_gains(cell, arm)
+            mean = statistics.fmean(gains)
+            if ax is axes[0]:
+                ax.text(-0.135, -i, name, ha="right", va="center", fontsize=9.5, clip_on=False)
+            elif arm == "blend-v1":
+                ax.text(-0.0305, 0, f"off the scale, mean {mean:+.3f}", va="center", fontsize=9.5)
+                continue
+            ax.scatter(gains, [-i] * len(gains), s=16, color=colour, alpha=0.55, linewidths=0, zorder=2)
+            ax.scatter([mean], [-i], s=95, color=colour, edgecolors=PALETTE["card"], linewidths=1.5, zorder=3)
+            value = f"{mean:+.3f}" if ax is axes[0] else f"{mean:+.4f}"
+            ax.text(0.054 if ax is axes[0] else 0.0055, -i, value, va="center", fontsize=9.5, fontweight="bold")
+        ax.set_ylim(-4.5, 0.6)
+        ax.set_yticks([])
+    axes[0].set_xlim(-0.13, 0.088)
+    axes[0].set_xticks([-0.1, -0.05, 0, 0.05])
+    axes[1].set_xlim(-0.031, 0.0125)
+    axes[1].set_xticks([-0.03, -0.02, -0.01, 0])
+    return fig
+
+
 FIGURES: tuple[tuple[str, Callable[[], Figure]], ...] = (
     ("calibration.svg", fig_calibration),
     ("recommendation_hit_rate.svg", fig_recommendation),
@@ -1230,6 +2127,21 @@ FIGURES: tuple[tuple[str, Callable[[], Figure]], ...] = (
     ("hero_evidence.svg", fig_hero),
     ("answer.svg", fig_answer),
     ("routing.svg", fig_routing),
+    ("calls_direction.svg", fig_calls_direction),
+    ("gate_score_real_vs_noise.svg", fig_gate_scores),
+    ("supplier_change.svg", fig_supplier_change),
+    ("gate_pass_vs_refuse.svg", fig_gate_pass_refuse),
+    ("stuck_fits.svg", fig_stuck_fits),
+    ("data_faults.svg", fig_data_faults),
+    ("real_models.svg", fig_real_models),
+    ("price_level_shuffled.svg", fig_price_level),
+    ("signal_by_year.svg", fig_signal_years),
+    ("rough_markets.svg", fig_rough_markets),
+    ("feature_drift.svg", fig_feature_drift),
+    ("names_move_together.svg", fig_breadth),
+    ("certainty.svg", fig_certainty),
+    ("memorising.svg", fig_memorising),
+    ("model_ladder.svg", fig_model_ladder),
 ) + ((("detection_curve.svg", fig_detection),) if (DATA_DIR / "detection_curve.csv").is_file() else ())
 
 

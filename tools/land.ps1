@@ -77,9 +77,11 @@ if ($staged.Count -gt 20 -and $NonInteractive) {
   throw "$($staged.Count) files staged, above the 20-file limit for an unattended landing; run tools\land.ps1 yourself to confirm"
 }
 if ($staged.Count -gt 20) {
+  Set-Content -Path (Join-Path $runs "landing-status.txt") -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') land.ps1 is waiting for the word yes" -ErrorAction SilentlyContinue
   $answer = Read-Host "$($staged.Count) files staged; type yes to commit"
   if ($answer -ne "yes") { git --no-pager reset --quiet; throw "landing cancelled; nothing committed" }
 }
+Set-Content -Path (Join-Path $runs "landing-status.txt") -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') land.ps1 is committing" -ErrorAction SilentlyContinue
 git --no-pager commit --message $message | ForEach-Object { Write-Output "$_" }
 if ($LASTEXITCODE -ne 0) { throw "commit failed" }
 Write-Output "commit: $(git --no-pager rev-parse --short HEAD)"

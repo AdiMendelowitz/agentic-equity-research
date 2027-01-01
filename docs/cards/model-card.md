@@ -13,6 +13,7 @@ This card follows the spirit of Model Cards for Model Reporting (Mitchell et al.
 | Abstention | A gate on the mean (0.52) and the spread (0.15) of cross-validated macro F1 |
 | Strongest evidence | The pre-registered control: balanced accuracy 0.530 and 0.565 at the two signal strengths, within 0.03 of chance at zero |
 | Synthetic bench, release 0.4.7 | With a signal planted in every ticker, the blend refitted on every labelled row had a log loss 0.0330 nats higher than the past-only up-rate's over 20 universes, and the released blend did worse ([results](../evaluation.md#synthetic-ml-bench)) |
+| Panel bench, release 0.5.0 | On real prices from 2023 to April 2026 this blend had a log loss of 0.798, against 0.691 for a past-only up-rate. The pooled replacement `panel-v1` scored 0.692 (means over rows; the test weighs blocks of sessions equally) and is not recommended, because it failed the guard fixed in its design ([results](../evaluation.md#panel-model-bench)) |
 | Weakest points | The calibrator and weight that gate a fold are fitted on earlier folds only, so the gate does not test the final calibrator and weight, and the live prediction is 97 bars past the last fitted row. On the synthetic bench the blend's probabilities scored worse than a past-only up-rate in every signal cell |
 
 ## Model details

@@ -45,3 +45,9 @@ tools/bench_analyse.py eol=lf
 tools/bench_manifest.py eol=lf
 tools/bench_run.py eol=lf
 uv.lock eol=lf
+# Files hashed by the second bench manifest (docs/panel-bench/design.md); the shared ones are listed above
+docs/panel-bench/design.md eol=lf
+docs/panel-bench/manifest.txt eol=lf
+src/aer/ml/panel.py eol=lf
+src/aer/panel_bench/*.py eol=lf
+tools/panel_bench.py eol=lf

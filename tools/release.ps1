@@ -114,8 +114,10 @@ if (-not $Publish) {
 }
 
 # 4. publish: one new commit holding the export
+Set-Content -Path (Join-Path $runs "landing-status.txt") -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') release.ps1 is waiting for the word publish" -ErrorAction SilentlyContinue
 $answer = Read-Host "Publish $($files.Count) files from private commit $head to $PublicUrl ? type publish"
 if ($answer -ne "publish") { Stop-Release "cancelled at the prompt; nothing was pushed" }
+Set-Content -Path (Join-Path $runs "landing-status.txt") -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') release.ps1 is publishing" -ErrorAction SilentlyContinue
 $remoteHeads = @(git --no-pager ls-remote --heads $PublicUrl)
 if ($LASTEXITCODE -ne 0) { Stop-Release "the public repository cannot be reached; create it empty on GitHub first" }
 if ($remoteHeads.Count -eq 0) {

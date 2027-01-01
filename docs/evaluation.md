@@ -13,6 +13,8 @@ The report is rebuilt from `docs/data` on every push by its own workflow, with t
 - The calls said up on 31 rows (0.158), while 78 outcomes were up (0.398).
 - The gate's Brier skill against the base rate is -1.12 over 18 rows.
 
+**Pooled ML model, version 0.5.0.** *Registered test, fixed by a public digest before its results.* On real prices from 2023 to April 2026, `panel-v1` had a log loss 0.1071 lower than the released blend's and 0.0013 higher than a constant's. It failed the guard with no signal planted, so it is [not recommended](#panel-model-bench).
+
 On the development sample:
 
 - **No measurable edge on recorded output.** 314 of 629 resolved calls were correct (0.499, 95% Wilson interval 0.460 to 0.538, assuming independent calls), counting one decision per ticker and day, and detecting 0.55 against 0.50 would need about 780 independent calls under a two-sided test at the 5% level with 80% power. A rule that always says down scores 350 of 629 (0.556) on the same calls, which describes this one period and is not a tested comparison. These figures are aggregates extracted from the private development store and cannot be regenerated from this repository, while the control, the power calculation and every interval are computed here. They were corrected on 17 November 2026, and the correction note is under "What the evaluation found".
@@ -86,6 +88,28 @@ The first run failed as a design and stays on record in `docs/data/detection_cur
 
 </details>
 
+### Passing the gate did not mark the better models
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/gate_pass_vs_refuse.dark.svg">
+  <img src="img/gate_pass_vs_refuse.svg" alt="Accuracy on new data of control fits the gate passed and of those it refused, at three signal strengths" width="860">
+</picture></p>
+
+**What to look for.** Green should sit to the right of grey at every strength. The two overlap throughout, and at the strong signal the refused fits average 0.567 against 0.560 for the passed ones.
+
+**Why it matters.** The gate refuses most noise, but in this control its score does not rank models by how well they do later. The rank correlation is 0.01, with a 95% interval of -0.20 to 0.23. Only 20 fits passed, so a modest effect could be missed. This chart is exploratory and is no part of the pre-registered test above.
+
+### One model in four gives the same answer every day
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/stuck_fits.dark.svg">
+  <img src="img/stuck_fits.svg" alt="Histogram of accuracy on new data for all 138 control fits, with a spike of 37 fits at exactly 50%" width="860">
+</picture></p>
+
+**What to look for.** Look for a spike where a smooth hill should be. 37 of 138 fits score exactly 50%, which is where a model lands when it says "up" every day or "down" every day.
+
+**Why it matters.** An average blends these stuck models with working ones and makes the method look evenly weak. At the strong signal the average rises from 0.565 to 0.586 without them. That second number describes the problem and is not a result, since the stuck fits were picked out after the fact.
+
 ## What the evaluation found
 
 ### Out-of-sample fold, version 0.4.0
@@ -148,19 +172,36 @@ flowchart TD
 
 From version 0.2.0 the evaluation store enforces the same rule when it writes. Each row carries the identifier of the pipeline run that wrote it, a second write for a ticker-day keeps the first row and is logged, and a store that already holds more than one row for a ticker-day is refused until an explicit clean-up step keeps the first row of each day. No published figure changes.
 
-<p><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/calibration.dark.svg">
-  <img src="img/calibration.svg" alt="Hit rate by conviction bin with intervals, against the 0.50 line" width="640">
-</picture></p>
-
 Detecting a hit rate of 0.55 against 0.50 with 80% power at a two-sided 5% level needs about 780 independent resolved calls (783 by `src/aer/evaluation/power.py`). The sample has 629, and overlapping five-day windows make the independent count lower. The published evaluation could not distinguish a small edge from none.
 
 <details>
-<summary>Results by conviction, recommendation and ML gate (descriptive only)</summary>
+<summary>Results by recommendation and ML gate (descriptive only)</summary>
 
-By conviction bin, the 0.6 bin scored 119 of 261 (0.456), the 0.7 bin 174 of 316 (0.551) and the 0.8 bin 19 of 48 (0.396); the other three bins hold the remaining 4 resolved calls, 2 of them correct. By recommendation, BUY scored 104 of 244 (0.426), SELL 107 of 217 (0.493) and AVOID 103 of 168 (0.613). None of the 1,572 HOLD rows has a scored outcome. The ML gate predicted on 139 of 2,112 rows, and 64 of the 120 resolved predictions were correct (0.533, 95% Wilson interval 0.444 to 0.620); those recorded predictions carry the LightGBM member's direction, or the selected model's for any recorded before the two-model ensemble was added, while the control scores the calibrated ensemble.
+By recommendation, BUY scored 104 of 244 (0.426), SELL 107 of 217 (0.493) and AVOID 103 of 168 (0.613). None of the 1,572 HOLD rows has a scored outcome. The ML gate predicted on 139 of 2,112 rows, and 64 of the 120 resolved predictions were correct (0.533, 95% Wilson interval 0.444 to 0.620); those recorded predictions carry the LightGBM member's direction, or the selected model's for any recorded before the two-model ensemble was added, while the control scores the calibrated ensemble.
 
 </details>
+
+### Being surer did not make it more often right
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/calibration.dark.svg">
+  <img src="img/calibration.svg" alt="Share of calls that were right at conviction 0.6, 0.7 and 0.8 with 95% intervals, against the coin-flip line" width="860">
+</picture></p>
+
+**What to look for.** The dots should climb from left to right. They go up and then down, and the calls rated 0.8 were right on 19 of 48.
+
+**Why it matters.** A confidence score is useful only if a higher one means more. With 92% of calls rated 0.6 or 0.7, this one also barely separates calls from each other. The last interval is wide, from 27% to 54%.
+
+### Three data faults disappeared and one did not
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/data_faults.dark.svg">
+  <img src="img/data_faults.svg" alt="Share of stored rows with each of four data faults, in the development store and in the later block" width="860">
+</picture></p>
+
+**What to look for.** Read each line from its grey dot to its coloured one. The three green lines end at zero. The red one goes the wrong way: rows that never got a usable outcome went from 11% to 14%, and 200 more rows of the later block were still waiting for theirs.
+
+**Why it matters.** Results rest on the rows that survive, so the reader should see what was lost. If the missing outcomes are not random, they can tilt every hit rate on this page.
 
 ## Synthetic ML bench
 
@@ -187,7 +228,7 @@ Exploratory, outside the Holm family: the sensitivity analysis that leaves out u
 
 <!-- BENCH-PROSE END -->
 
-Each panel of the first figure has its own horizontal scale. In the second, the released blend's age counts from the end of its cross-validation block, so its points fall mostly in the last bin, and the step there reflects that geometry as well as age. The fourth shows the margin rule and random abstention only, so it says nothing about P6.
+Each panel of the first figure has its own horizontal scale. In the second, the dashed lines are the released blend and the solid lines the blend refitted on every labelled row, which the legend does not say. The released blend's age counts from the end of its cross-validation block, so its points fall mostly in the last bin, and the step there reflects that geometry as well as age. The fourth shows the margin rule and random abstention only, so it says nothing about P6. In every signal cell the momentum rule and pooled calibrated LightGBM had a lower median log loss than the up-rate, and the blend and per-ticker LightGBM a higher one.
 
 <p><picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/bench/q2_arms.dark.svg">
@@ -208,6 +249,131 @@ Each panel of the first figure has its own horizontal scale. In the second, the 
   <source media="(prefers-color-scheme: dark)" srcset="img/bench/q4_risk_coverage.dark.svg">
   <img src="img/bench/q4_risk_coverage.svg" alt="Selective risk against coverage for the margin rule and random abstention in the five cells" width="900">
 </picture></p>
+
+## Panel model bench
+
+Release 0.5.0 built `panel-v1`, one model for all tickers on features that do not move with the price level, and tested it against the released blend. The [design](panel-bench/design.md) and the code were fixed by a digest on [issue 57](https://github.com/AdiMendelowitz/agentic-equity-research/issues/57) before any result existed. The [run record](panel-bench/deviations.md) says how the run went. The tables are the `docs/data/panel_*.csv` files.
+
+**Outcome.** The pooled model was tested against the released one under a public design and did not meet every condition, so the recommendation stays the same. `panel-v1` is not recommended, because the guard failed. `blend-v1` stays the released model, with its known overconfidence stated beside it.
+
+A gain is a difference in mean log loss, with its 95% interval. Positive favours the model named first.
+
+**Leakage check, read first.** With no signal planted, no model beat the past share of up days by more than 0.0005, so the bench shows no sign of leaked future data.
+
+**Guard: failed.** With no signal, the pooled model may be up to 0.0076 worse than that share, beyond the limit of 0.002. The mean loss was 0.0024 (0.0006 to 0.0076).
+
+| | Question | Gain | Verdict |
+| :-- | :-- | --: | :-- |
+| P1 | Does it beat the past up-rate when every ticker carries a signal? | 0.0360 (0.0334 to 0.0388) | Yes |
+| P2 | Do scale-free features beat the raw ones? | 0.0184 (0.0156 to 0.0216) | Yes |
+| P3 | Does each ticker's own strength help when half carry the signal? | 0.0046 (0.0036 to 0.0065) | Yes, below the 0.005 that matters |
+| P4 | Does it beat the past up-rate when the signal is a reversal? | 0.0222 (0.0086 to 0.0299) | Yes |
+| P5 | Do twelve extra columns help when volatility carries the signal? | -0.0022 (-0.0036 to -0.0009) | No, they were worse, by less than the 0.005 that matters |
+
+P1 to P5 use 20 synthetic universes each, with a Holm adjustment across the five. They show that the method can find signals of these planted sizes, and say nothing about real prices.
+
+**Real prices, 2023 to April 2026.** These were kept closed until the synthetic part had finished: 34,489 predictions for 43 names in 42 blocks of 20 sessions.
+
+- **Is it better than the released blend?** Yes. Its log loss was lower by 0.1071 (0.0943 to 0.1210) on prices that nobody had looked at. This means less overconfidence than the released blend. It does not mean that the model predicts prices.
+- **Is it at most 0.005 worse than the past up-rate?** Harm above 0.005 was ruled out. The plain gain was -0.0013 (-0.0027 to -0.0003), so it was worse than a constant.
+- **Did last week's losers bounce back in rough markets?** The link was -0.022, and its interval (-0.062 to 0.010) includes zero. It was described and not tested.
+
+### Fixing the overfitting did not make it safe
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/model_ladder.dark.svg">
+  <img src="img/model_ladder.svg" alt="Gain of five models over the past up-rate in 20 synthetic universes, with a signal and with none" width="900">
+</picture></p>
+
+**What to look for.** Each small dot is one synthetic universe. On the left, the released blend sits far to the left of zero, and the models built on the new recipe sit to the right of it. On the right there is nothing to find, so zero is the best to expect. One universe loses 0.028 with `panel-v1`.
+
+**Why it matters.** A model has to be judged where there is nothing to find as well as where there is something. The version with one strength for every ticker lost least on the right, which is a lead for the next version and was not tested.
+
+**What it means for the next version.** By the rules fixed in the design, scale-free features and each ticker's own strength stay, and the twelve extra columns go. Any new version needs its own test on prices that nobody has used. When the planted signal stopped halfway, `panel-v1` was 0.013 worse than the up-rate afterwards, while its training rows still held the old signal.
+
+## What the model learns from
+
+The charts in this section, and the two in the README on the real prices and the price level, look at the inputs of the ML and at how the models behaved while `panel-v1` was designed. They are not the registered results. They were drawn after the data were seen, from 33 logged [looks](panel-bench/looks.md), so they suggest questions and support no claim. The longer history covers 2015 to 2022. Prices from 2023 to April 2026 were kept closed for the registered test above. The names were chosen in 2026, so companies that failed earlier are missing.
+
+### A promising signal that did not hold
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/signal_by_year.dark.svg">
+  <img src="img/signal_by_year.svg" alt="How strongly five simple signals ranked the next week's returns, for 2026 and for each year from 2016 to 2022" width="900">
+</picture></p>
+
+**What to look for.** Compare the first column with the rest. The two darkest cells come from six months of 2026, at -0.14 and -0.12. Over the seven earlier years the same two signals average -0.01 and -0.00, and both intervals include zero.
+
+**Why it matters.** Six months of prices can show a pattern that seven years do not. A lead has to be tested on data that did not suggest it.
+
+### Last week's losers in rough markets
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/rough_markets.dark.svg">
+  <img src="img/rough_markets.svg" alt="Link between last week's return and next week's, from the calmest to the roughest fifth of days, and by year" width="900">
+</picture></p>
+
+**What to look for.** Follow the dots from left to right. The link falls from 0.03 on the calmest days to -0.04 on the roughest, which means that last week's losers did slightly better when markets were rough. On the right, the bar is negative in each year shown.
+
+**Why it matters.** Averaged over all days the signal looks like nothing. The interval for the roughest fifth runs from -0.072 to 0.003 and includes zero, so this stays a lead for a later study.
+
+### Strong features that mean nothing
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/feature_drift.dark.svg">
+  <img src="img/feature_drift.svg" alt="Apparent strength of 44 features against their drift, on real prices and on the same prices with the days shuffled" width="900">
+</picture></p>
+
+**What to look for.** The squares are features that follow the price level. As a group they sit about as high on both sides, 0.12 on average in real order and 0.13 shuffled, although the shuffled days hold nothing to find.
+
+**Why it matters.** Ranking features by strength alone would keep the wrong ones. Reading strength together with drift separates them, which is why the pooled model uses only features without a price scale.
+
+### Fifty names are not fifty separate lessons
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/names_move_together.dark.svg">
+  <img src="img/names_move_together.svg" alt="Share of 50 names that rose over the next five sessions, by start date, against the range expected of independent names" width="900">
+</picture></p>
+
+**What to look for.** If names moved on their own, the violet line would stay inside the grey band on 95 days in 100. It leaves the band on 38% of days and runs from 14% to 82%.
+
+**Why it matters.** On far more days than chance allows, the names move together. A test that counts each name as fresh evidence is far too sure of itself, so the intervals for the pooled model on real prices resample whole blocks of dates. The Wilson interval for the 629 recorded calls does not: it assumes independent calls, so it is probably too narrow.
+
+### Its strongest opinions were not its best
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/certainty.dark.svg">
+  <img src="img/certainty.svg" alt="The model's own up probability in six bands, and how often the price then rose" width="900">
+</picture></p>
+
+**What to look for.** Each violet dot should sit close to its diamond. At both ends the gap is wide: where the model said 3% on average, the price rose 9 times out of 9.
+
+**Why it matters.** Extreme probabilities on noisy data are a usual mark of a model that has memorised. The first band has only 9 rows, so the overall pattern matters more than that number.
+
+### The model memorises, and more trees make it worse
+
+<p><picture>
+  <source media="(prefers-color-scheme: dark)" srcset="img/memorising.dark.svg">
+  <img src="img/memorising.svg" alt="Log loss on training and new rows as one ticker's trees grow, and on new rows as more rows are used and shared" width="900">
+</picture></p>
+
+**What to look for.** These are synthetic prices, where the truth is known. On the left, the loss on training rows falls to 0.05 while the loss on new rows climbs to 1.31. On the right, the loss on new rows falls once names share their rows.
+
+**Why it matters.** The first bench found the released blend worse than a constant, and this suggests why. A few hundred rows cannot support 200 trees.
+
+## Exploratory looks
+
+Six of the charts on this page and in the README were drawn after the outcomes were known: the two on the gate and the stuck fits, the data faults, and the three in the README on the buy calls, the gate's scores and the supplier change. The conviction chart was redrawn in the same pass. They come from 22 separate looks at the published files, so they suggest questions and support no claim. The looks behind the charts under "What the model learns from" are counted separately and [listed in full](panel-bench/looks.md). The pre-registered control and the evaluation contract stay the only basis for one.
+
+These looks did not become a chart, and they are listed so that the charts are not read as the only ones:
+
+- After "sell" prices rose on 110 of 217 calls, and after "avoid" on 65 of 168. The scorer treats both as a bet on a fall.
+- Recorded ML predictions by gate score were right on 10 of 19, 46 of 79 and 8 of 11 in the three upper groups. The groups are small, and 36 of the 139 predictions carry a score that rounds below 0.50, because the stored score belongs to a different member of the blend.
+- The holdout Brier score ranks control fits a little better than the gate's score does (rank correlation -0.29, where lower is better, 95% interval -0.49 to -0.06). Choosing the lowest Brier fits in place of the gate's picks gave 0.606 against 0.560 at the strong signal, on 11 fits each, which is a lead only.
+- Control fits that chose LightGBM averaged slightly above those that chose logistic regression at all three strengths, by 0.008, 0.029 and 0.004.
+- The spread of the fold scores, the label balance and the best possible score showed only weak links with accuracy.
+- The later block has 18 rows with a gate output, which are too few to draw.
+- The backtest Sharpe counts cannot be read, because the unit and the window of their rows are not recorded.
 
 ## Two targets
 
@@ -239,4 +405,6 @@ The ML layer is trained on one definition of "up" and recorded calls are scored 
 - The published aggregates were not re-scored with the HOLD rule, which was defined after they were seen.
 - `numba` is overridden in `pyproject.toml` so that `pandas-ta` resolves on Python 3.14.
 - LightGBM's `subsample` read 0.8 in earlier releases with no `subsample_freq`, so no fit made by this code, the control included, used row subsampling. It now reads 1.0, which states the configuration that ran and changes no fit.
+- The released column `CCI_20_0.015` is not the commodity channel index it is named after. pandas-ta 0.4.71b0 divides only the moving average by the mean deviation, so the column is the price minus a large term that follows recent relative volatility. It is not free of the price scale either. `blend-v1` keeps it as released, and `panel-v1` computes the index itself.
+- The real-price part of the panel bench cannot be rerun by a reader, because the price files are not published. Its names were chosen in 2026, so companies that failed earlier are missing. The prices from 2023 to April 2026 have now been used once and cannot serve as unseen data again.
 - Live mode is absent.

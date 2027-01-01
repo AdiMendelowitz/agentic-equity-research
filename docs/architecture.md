@@ -43,7 +43,7 @@ flowchart TD
     class routing paid
 ```
 
-Cyan boxes are deterministic code, violet the agents, pink the synthesis model call, emerald the ML second opinion and its gate, which runs after synthesis and feeds no model call, ruby an abstention and amber the routing layer, drawn as a predefined process and expanded below.
+Grey outlines mark the agents and the synthesis model call. Red outlines mark an abstention and the routing layer, which is drawn as a predefined process and expanded below. Black outlines mark everything else, including the ML second opinion and its gate, which runs after synthesis and feeds no model call.
 
 - **Multi-agent pipeline.** Five agents and one synthesis node built with LangGraph, in `src/aer/graph.py` and `src/aer/agents/`.
 - **Python-first signals.** Thresholds and classifications run as deterministic code before any model call, in `src/aer/indicators/` and `src/aer/utils/python_replacements.py`.
@@ -52,8 +52,21 @@ Cyan boxes are deterministic code, violet the agents, pink the synthesis model c
 
 ### Cost-governed model routing
 
-Each model call tries the free providers first and reaches the paid model only when they fail or the prompt exceeds their context limit. Of 7,033 model calls logged over 33 runs, 1,238 (18%) were served by the paid fallback. That is a share of calls, not of tokens or cost; `docs/data/llm_usage.jsonl` holds the token totals.
+Each model call tries the free providers first and reaches the paid model only when they fail or the prompt exceeds their context limit. The ledger has 33 records, 22 of which hold calls. Of the 7,033 model calls in them, 1,238 (18%) were served by the paid fallback. That is a share of calls, not of tokens or cost; `docs/data/llm_usage.jsonl` holds the token totals.
 
+#### Token totals by provider
+
+Token P&L, 30 September to 9 November 2026, 33 runs.
+
+| Line | Calls | Input tokens | Output tokens | Share of tokens |
+| :-- | --: | --: | --: | --: |
+| NVIDIA NIM (free) | 3,121 | 4,522,900 | 2,810,523 | 45.0% |
+| Groq (free) | 2,674 | 4,567,378 | 2,116,723 | 41.0% |
+| **Free venues, subtotal** | **5,795** | **9,090,278** | **4,927,246** | **86.0%** |
+| Anthropic (paid fallback) | 1,238 | 1,180,834 | 1,094,739 | 14.0% |
+| **Total** | **7,033** | **10,271,112** | **6,021,985** | **100.0%** |
+
+<sub>From <code>docs/data/llm_usage.jsonl</code>. No call was logged without usage, so nothing here is estimated.</sub>
 
 ### The routing cascade, step by step
 
@@ -94,7 +107,7 @@ flowchart TD
     class valueerror,error bad
 ```
 
-Light emerald steps cost nothing per call, amber is the paid model, violet diamonds are checks, emerald ends return a response and ruby ends raise an error. The cascade is in `src/aer/utils/llm_client.py` and the ledger in `src/aer/utils/usage_meter.py`.
+Diamonds are checks. Red outlines mark the paid model and the ends that raise an error. The other providers cost nothing per call, and the other ends return a response. The cascade is in `src/aer/utils/llm_client.py` and the ledger in `src/aer/utils/usage_meter.py`.
 
 ## How a change reaches the public repository
 
@@ -139,12 +152,12 @@ flowchart TD
     class notlanded,stopped,failed,notdeployed bad
 ```
 
-Cyan steps run automatically, violet diamonds are automatic checks, the pink diamond is the one human decision, emerald ends are success and ruby ends are failures. The release script waits for the CI run and reports its result.
+Rectangles run automatically. Diamonds are automatic checks, except the one where the owner types publish, which is the one human decision. Red ends are failures, and the other ends are successes. The release script waits for the CI run and reports its result.
 
 ## What the tests check
 
 - **Leakage.** `tests/ml/test_leakage.py` covers label alignment, future-bar mutation and purge-gap geometry. `tests/test_models_fixes.py` checks the purge gap before the holdout block, that no holdout row reaches any fit, and that the logged Brier score is out of fold.
-- **Hermetic imports.** `tests/test_hermetic.py` imports every module in a fresh process with Python socket connections refused and no database file or credentials.
+- **Hermetic imports.** `tests/test_hermetic.py` imports every module in a fresh process with Python socket connections refused and no credentials. One module, `aer.utils.db_sync`, creates an empty local database, `agents/db/recommendations.db`, when it is imported.
 - **Data gates.** `tests/test_gates.py` checks the published data schemas and keeps the demo package out of ML and evaluation code.
 - **Publication checks.** A redaction scan (`tools/redact_check.py`), a secrets scan (gitleaks) and a licence audit that fails on GPL and AGPL licence names in the locked environment run in CI.
 - **Pre-registered analysis.** `tests/test_control_v3.py` pins the equivalence, Holm and paired-gap rules on hand-built cases and checks that the specification text states the same constants as the code.
